@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.18
+// @version         0.99.19
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -48,7 +48,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.18";
+  const YTCC_VERSION = "0.99.19";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -2463,6 +2463,18 @@
   }
 
   /**
+   * Closes the open dialog on Escape - except while the Mark dialog's font
+   * list is open, where the first Escape closes just that list.
+   * @param {KeyboardEvent} e
+   * @returns {void}
+   */
+  function ytcc_onEscCloseDialog(e) {
+    if (e.key !== "Escape" || !ytcc_activeDialog) return;
+    if (ytcc_activeDialog.querySelector(".ytcc-font-options:not([hidden])")) return;
+    ytcc_closeDialog();
+  }
+
+  /**
    * Builds the overlay + dialog shell shared by every dialog, wires the
    * close button (".ytcc-dialog-close" in `html`) and click-outside-to-
    * close, and registers it as the active dialog. Callers close any
@@ -3028,6 +3040,8 @@
       if (document.visibilityState === "hidden") ytcc_flushHistory();
     });
     window.addEventListener("pagehide", ytcc_flushHistory);
+
+    document.addEventListener("keydown", ytcc_onEscCloseDialog, true);
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" || !e.altKey || e.shiftKey || e.isComposing) return;
