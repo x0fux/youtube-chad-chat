@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.12
+// @version         0.99.13
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -42,7 +42,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.12";
+  const YTCC_VERSION = "0.99.13";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -1392,13 +1392,13 @@
    * Applies the author's saved mark to one message: resets the styles a
    * mark can set, then layers on whatever fields the mark has.
    * @param {HTMLElement} node A message renderer with `data-ytcc-author-key` set.
+   * @param {YTCC_Marks} [marks] The stored marks; loaded here when omitted. Bulk callers load them once and pass them in.
    * @returns {void}
    */
-  function ytcc_applyMarkToNode(node) {
+  function ytcc_applyMarkToNode(node, marks = ytcc_loadMarks()) {
     const key = node.dataset.ytccAuthorKey;
     if (!key) return;
 
-    const marks = ytcc_loadMarks();
     const mark = marks[key];
     const authorEl = node.querySelector("#author-name");
 
@@ -1448,7 +1448,8 @@
   function ytcc_updateAllNodesForKey(key) {
     const nodes = ytcc_keyToNodes.get(key);
     if (!nodes) return;
-    nodes.forEach(ytcc_applyMarkToNode);
+    const marks = ytcc_loadMarks();
+    nodes.forEach((node) => ytcc_applyMarkToNode(node, marks));
   }
 
   /**
@@ -1456,7 +1457,8 @@
    * @returns {void}
    */
   function ytcc_reapplyAllMarks() {
-    ytcc_keyToNodes.forEach((nodes) => nodes.forEach(ytcc_applyMarkToNode));
+    const marks = ytcc_loadMarks();
+    ytcc_keyToNodes.forEach((nodes) => nodes.forEach((node) => ytcc_applyMarkToNode(node, marks)));
   }
 
   /**
