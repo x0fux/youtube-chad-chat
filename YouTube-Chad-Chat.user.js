@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.7
+// @version         0.99.8
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -42,7 +42,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.7";
+  const YTCC_VERSION = "0.99.8";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -97,7 +97,7 @@
   /**
    * What ytcc_processNode resolves once per chat message.
    * @typedef {Object} YTCC_MessageData
-   * @property {Element} node The `yt-live-chat-text-message-renderer` element.
+   * @property {Node} node The `yt-live-chat-text-message-renderer` element.
    * @property {string} picture Avatar URL.
    * @property {Element|null} timestamp The `#timestamp` element.
    * @property {Element} author The `#author-name` element.
@@ -1314,15 +1314,30 @@
   // 6. MARKS AND ROW APPEARANCE
   // ====================================================================
 
-  // Registry so a mark change can be applied live to every currently
-  // rendered message from that author, not just new ones.
+  /**
+   * Registry so a mark change can be applied live to every currently
+   * rendered message from that author, not just new ones.
+   * @type {Map<string, Set<HTMLElement>>}
+   */
   const ytcc_keyToNodes = new Map();
 
+  /**
+   * Remembers a message under its author key.
+   * @param {string} key Author key.
+   * @param {HTMLElement} node The message renderer.
+   * @returns {void}
+   */
   function ytcc_registerNode(key, node) {
     if (!ytcc_keyToNodes.has(key)) ytcc_keyToNodes.set(key, new Set());
     ytcc_keyToNodes.get(key).add(node);
   }
 
+  /**
+   * Forgets a removed message. Anything that isn't a registered message
+   * (no author key) is ignored.
+   * @param {Node} node A node YouTube removed from the chat.
+   * @returns {void}
+   */
   function ytcc_unregisterNode(node) {
     if (!node || !node.dataset) return;
     const key = node.dataset.ytccAuthorKey;
@@ -1333,12 +1348,20 @@
   }
 
   // ----- "Owner chip" shape mirroring -----
-  // Rather than hardcoding guessed padding/border-radius values for the
-  // owner-style badge, capture the real computed shape from any genuine
-  // span#author-name.owner we encounter in this chat, and reuse it. Falls
-  // back to a reasonable default until (or unless) one shows up.
+  /**
+   * Rather than hardcoding guessed padding/border-radius values for the
+   * owner-style badge, capture the real computed shape from any genuine
+   * span#author-name.owner we encounter in this chat, and reuse it. Falls
+   * back to a reasonable default until (or unless) one shows up.
+   * @type {YTCC_BadgeMetrics|null}
+   */
   let ytcc_ownerBadgeMetrics = null;
 
+  /**
+   * Records the real shape of a genuine owner badge for later marks.
+   * @param {Element|null} authorNameEl A `#author-name.owner` element.
+   * @returns {void}
+   */
   function ytcc_captureOwnerBadgeMetrics(authorNameEl) {
     if (!authorNameEl) return;
     const cs = window.getComputedStyle(authorNameEl);
@@ -1349,6 +1372,10 @@
     };
   }
 
+  /**
+   * The owner badge shape to copy: the captured one, or a default.
+   * @returns {YTCC_BadgeMetrics}
+   */
   function ytcc_getOwnerBadgeMetrics() {
     return ytcc_ownerBadgeMetrics || {
       borderRadius: "8px",
@@ -1357,6 +1384,12 @@
     };
   }
 
+  /**
+   * Applies the author's saved mark to one message: resets the styles a
+   * mark can set, then layers on whatever fields the mark has.
+   * @param {HTMLElement} node A message renderer with `data-ytcc-author-key` set.
+   * @returns {void}
+   */
   function ytcc_applyMarkToNode(node) {
     const key = node.dataset.ytccAuthorKey;
     if (!key) return;
@@ -1403,18 +1436,31 @@
     }
   }
 
+  /**
+   * Re-applies marks to every rendered message from one author.
+   * @param {string} key Author key.
+   * @returns {void}
+   */
   function ytcc_updateAllNodesForKey(key) {
     const nodes = ytcc_keyToNodes.get(key);
     if (!nodes) return;
     nodes.forEach(ytcc_applyMarkToNode);
   }
 
+  /**
+   * Re-applies marks to every rendered message (after an import).
+   * @returns {void}
+   */
   function ytcc_reapplyAllMarks() {
     ytcc_keyToNodes.forEach((nodes) => nodes.forEach(ytcc_applyMarkToNode));
   }
 
-  // Toggles the class that enables the alternating-row background and
-  // row separators (see the stylesheet).
+  /**
+   * Toggles the class that enables the alternating-row background and
+   * row separators (see the stylesheet).
+   * @param {boolean} enabled
+   * @returns {void}
+   */
   function ytcc_applyAlternateRows(enabled) {
     document.documentElement.classList.toggle("ytcc-alt-rows", !!enabled);
   }
@@ -1442,11 +1488,16 @@
   //          class, so it inherits YouTube's default mention styling
   //          with no ytcc-specific CSS - see ytcc_wrapMatchesInElement.
 
-  // Walks the text nodes under `root` (skipping existing elements, e.g.
-  // emoji <img> tags or YouTube's own already-wrapped mention spans) and
-  // replaces every regex match with a <span class="mention ...">,
-  // splicing the surrounding text back in around it. `regex` must carry
-  // the "g" flag. Returns true if anything was wrapped.
+  /**
+   * Walks every text node under `root` and replaces each regex match with
+   * a `<span class="mention ...">`, splicing the surrounding text back in
+   * around it. Only text nodes are changed, so elements such as emoji
+   * `<img>` tags are left alone; text inside existing elements, including
+   * YouTube's own `span.mention`, is matched too.
+   * @param {Element} root The message text element.
+   * @param {RegExp} regex Must carry the "g" flag.
+   * @returns {boolean} True if anything was wrapped.
+   */
   function ytcc_wrapMatchesInElement(root, regex) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     const textNodes = [];
@@ -1497,10 +1548,18 @@
     return matchedAny;
   }
 
-  // Cached so a RegExp isn't recompiled on every single chat message -
-  // only when the setting or the resolved handle actually changes.
+  /**
+   * Cached so a RegExp isn't recompiled on every single chat message -
+   * only when the setting or the resolved handle actually changes.
+   * @type {{key: string|null, regex: RegExp|null}}
+   */
   let ytcc_mentionRegexCache = { key: null, regex: null };
 
+  /**
+   * The pattern that marks a mention: the "Match mention (regex)" setting,
+   * or - when that is empty or invalid - the viewer's own handle, escaped.
+   * @returns {RegExp|null} Global, case-insensitive; null with neither a pattern nor a handle.
+   */
   function ytcc_getMentionRegex() {
     const custom = (ytcc_loadSettings().mentionRegex || "").trim();
     const handle = ytcc_resolveCurrentUserHandle();
@@ -1527,13 +1586,20 @@
   }
 
   // ===== Mention Notifications ===============================
+  /**
+   * Whether this browser has the Notifications API at all.
+   * @returns {boolean}
+   */
   function ytcc_isNotificationSupported() {
     return typeof Notification !== "undefined";
   }
 
-  // Resolves to true if the Notifications API is usable and permission is
-  // (now) granted. Must be called synchronously from a user gesture (the
-  // settings checkbox) for the permission prompt to be allowed to show.
+  /**
+   * Resolves to true if the Notifications API is usable and permission is
+   * (now) granted. Must be called synchronously from a user gesture (the
+   * settings checkbox) for the permission prompt to be allowed to show.
+   * @returns {Promise<boolean>}
+   */
   function ytcc_ensureNotificationPermission() {
     if (typeof Notification === "undefined") {
       console.warn("YTCC: the Notifications API isn't available in this browser.");
@@ -1558,11 +1624,15 @@
     }
   }
 
-  // The chat usually lives in an iframe, where document.hasFocus() is
-  // false whenever the user clicks the video instead, even though the tab
-  // itself is focused. The top document reports true for any focused
-  // descendant frame, so prefer that (same-origin on youtube.com), falling
-  // back to this frame if it's inaccessible.
+  /**
+   * Whether the user is looking at this tab. The chat usually lives in an
+   * iframe, where document.hasFocus() is false whenever the user clicks
+   * the video instead, even though the tab itself is focused. The top
+   * document reports true for any focused descendant frame, so prefer that
+   * (same-origin on youtube.com), falling back to this frame if it's
+   * inaccessible.
+   * @returns {boolean}
+   */
   function ytcc_isTabFocused() {
     try {
       return window.top.document.hasFocus();
@@ -1571,8 +1641,12 @@
     }
   }
 
-  // Plain-text rendering of a message: unlike innerText, keeps emoji
-  // (<img alt="...">) instead of dropping them.
+  /**
+   * Plain-text rendering of a message: unlike innerText, keeps emoji
+   * (`<img alt="...">`) instead of dropping them.
+   * @param {Element} el The message text element.
+   * @returns {string}
+   */
   function ytcc_getMessageText(el) {
     let text = "";
     el.childNodes.forEach((child) => {
@@ -1587,8 +1661,13 @@
     return text.trim();
   }
 
-  // Finds the message again when its notification is clicked: normally
-  // the same node, but fall back to an id lookup in case it was re-rendered.
+  /**
+   * Finds the message again when its notification is clicked: normally
+   * the same node, but fall back to an id lookup in case it was re-rendered.
+   * @param {Element} node The message that was notified about.
+   * @param {string} id Its `id` attribute (may be empty).
+   * @returns {Element|null} Null if it is gone.
+   */
   function ytcc_findMessageNode(node, id) {
     if (node.isConnected) return node;
     if (!id) return null;
@@ -1599,10 +1678,20 @@
     return null;
   }
 
-  // A message is only ever notified about once, even if it contains
-  // several mentions (or its node is somehow processed again).
+  /**
+   * A message is only ever notified about once, even if it contains
+   * several mentions (or its node is somehow processed again).
+   * @type {WeakSet<Node>}
+   */
   const ytcc_notifiedNodes = new WeakSet();
 
+  /**
+   * Shows a desktop notification for a live message that mentions the
+   * viewer. Needs "Notify on mention" on, permission granted and the tab
+   * unfocused; clicking the notification scrolls to the message.
+   * @param {Node} node A node just added to the chat (anything else is ignored).
+   * @returns {void}
+   */
   function ytcc_notifyIfMention(node) {
     if (!node || node.nodeName !== "YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER") return;
     if (ytcc_notifiedNodes.has(node)) return;
@@ -1649,14 +1738,21 @@
   // 8. MESSAGE PROCESSING
   // ====================================================================
 
-  // Caches each message's resolved "data" object (author/message elements,
-  // channelInfo, authorKey) keyed by its YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER
-  // node, so the delegated 'click'/'contextmenu' listeners on #chat (see
-  // ytcc_start) can reuse it instead of re-resolving on every interaction.
-  // A WeakMap means entries are GC'd automatically once a message node is
-  // removed from the DOM and no longer referenced elsewhere.
+  /**
+   * Caches each message's resolved "data" object (author/message elements,
+   * channelInfo, authorKey) keyed by its YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER
+   * node, so the delegated 'click'/'contextmenu' listeners on #chat (see
+   * ytcc_start) can reuse it instead of re-resolving on every interaction.
+   * A WeakMap means entries are GC'd automatically once a message node is
+   * removed from the DOM and no longer referenced elsewhere.
+   * @type {WeakMap<Node, YTCC_MessageData>}
+   */
   const ytcc_nodeDataMap = new WeakMap();
 
+  /**
+   * Rules run over every message by ytcc_processNode, in order.
+   * @type {Array<(data: YTCC_MessageData) => void>}
+   */
   const ytcc_matchRules = [
     (data) => {
       const myHandle = ytcc_resolveCurrentUserHandle();
@@ -1673,8 +1769,20 @@
     }
   ];
 
+  /**
+   * How many messages have been processed so far; every other one gets
+   * the alternate-row class.
+   * @type {number}
+   */
   let ytcc_chatIndex = 0;
 
+  /**
+   * Everything done once per chat message: alternate row, owner badge
+   * shape, author identity and key, marks, history, the per-message data
+   * cache and the match rules. Anything that isn't a message is ignored.
+   * @param {Node} node A node found in, or added to, the chat.
+   * @returns {void}
+   */
   function ytcc_processNode(node) {
     if (node && node.nodeName === "YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER") {
       const data = {
@@ -1724,6 +1832,12 @@
     }
   }
 
+  /**
+   * MutationObserver callback for #chat: processes and notifies for added
+   * messages, and unregisters removed ones.
+   * @param {MutationRecord[]} mutations
+   * @returns {void}
+   */
   function ytcc_mutationObserver(mutations) {
     mutations.forEach((mutation) => {
       if (mutation.type === "childList") {
@@ -1738,11 +1852,15 @@
     });
   }
 
-  // Shared by the delegated 'click'/'contextmenu' listeners below: finds
-  // the #author-name the event actually happened on (if any), then the
-  // message-data cached for its YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER
-  // ancestor in ytcc_processNode. Returns null for clicks anywhere else
-  // (including the unrelated #author-name inside panel-pages).
+  /**
+   * Shared by the delegated 'click'/'contextmenu' listeners: finds the
+   * #author-name the event actually happened on (if any), then the
+   * message-data cached for its YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER
+   * ancestor in ytcc_processNode.
+   * @param {Event} e A click or contextmenu event inside #chat.
+   * @returns {YTCC_MessageData|null} Null for clicks anywhere else
+   *   (including the unrelated #author-name inside panel-pages).
+   */
   function ytcc_getMessageDataFromEvent(e) {
     const authorEl = e.target && e.target.closest && e.target.closest("#author-name");
     if (!authorEl) return null;
@@ -1751,9 +1869,12 @@
     return ytcc_nodeDataMap.get(node) || null;
   }
 
-  // Click profile picture: open a full-size (s1024) version in a new tab.
-  // Called from the delegated 'click' listener on #chat. Returns true if
-  // the click was on a chat message's profile picture.
+  /**
+   * Click profile picture: open a full-size (s1024) version in a new tab.
+   * Called from the delegated 'click' listener on #chat.
+   * @param {Event} e
+   * @returns {boolean} True if the click was on a chat message's profile picture.
+   */
   function ytcc_handlePhotoClick(e) {
     const photo = e.target && e.target.closest && e.target.closest("yt-img-shadow");
     if (!photo || !photo.closest("yt-live-chat-text-message-renderer")) return false;
