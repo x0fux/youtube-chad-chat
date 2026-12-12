@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.13
+// @version         0.99.14
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -42,7 +42,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.13";
+  const YTCC_VERSION = "0.99.14";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -1337,18 +1337,29 @@
   }
 
   /**
-   * Forgets a removed message. Anything that isn't a registered message
-   * (no author key) is ignored.
-   * @param {Node} node A node YouTube removed from the chat.
+   * Forgets one message. Anything that isn't a registered message (no
+   * author key) is ignored.
+   * @param {HTMLElement} node
    * @returns {void}
    */
-  function ytcc_unregisterNode(node) {
-    if (!node || !node.dataset) return;
+  function ytcc_unregisterOne(node) {
     const key = node.dataset.ytccAuthorKey;
     if (key && ytcc_keyToNodes.has(key)) {
       ytcc_keyToNodes.get(key).delete(node);
       if (ytcc_keyToNodes.get(key).size === 0) ytcc_keyToNodes.delete(key);
     }
+  }
+
+  /**
+   * Forgets a removed node and every message inside it: YouTube can remove
+   * a wrapper that holds several messages at once.
+   * @param {Node} node A node YouTube removed from the chat.
+   * @returns {void}
+   */
+  function ytcc_unregisterNode(node) {
+    if (!node || !node.dataset) return;
+    ytcc_unregisterOne(node);
+    node.querySelectorAll("[data-ytcc-author-key]").forEach(ytcc_unregisterOne);
   }
 
   // ----- "Owner chip" shape mirroring -----
