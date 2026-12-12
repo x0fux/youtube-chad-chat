@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.9
+// @version         0.99.10
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -42,7 +42,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.9";
+  const YTCC_VERSION = "0.99.10";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -98,11 +98,7 @@
    * What ytcc_processNode resolves once per chat message.
    * @typedef {Object} YTCC_MessageData
    * @property {Node} node The `yt-live-chat-text-message-renderer` element.
-   * @property {string} picture Avatar URL.
-   * @property {Element|null} timestamp The `#timestamp` element.
    * @property {Element} author The `#author-name` element.
-   * @property {Element|null} chip The `yt-live-chat-author-chip` element.
-   * @property {Element|null} badges The `#chat-badges` element.
    * @property {Element|null} message The `#message` element.
    * @property {YTCC_AuthorChannel|null} [channelInfo] The author's channel, if resolvable.
    * @property {string} [authorKey] `id:<channelId>`, `handle:<@handle>` or `name:<lowercased name>`.
@@ -1794,11 +1790,7 @@
     if (node && node.nodeName === "YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER") {
       const data = {
         node: node,
-        picture: node.querySelector("#img").src,
-        timestamp: node.querySelector("#timestamp"),
         author: node.querySelector("#author-name"),
-        chip: node.querySelector("yt-live-chat-author-chip"),
-        badges: node.querySelector("#chat-badges"),
         message: node.querySelector("#message")
       };
 
