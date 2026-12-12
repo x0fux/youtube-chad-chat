@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.6
+// @version         0.99.7
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -35,11 +35,101 @@
     });
   }
 
-  // Mirrors the @version header above; kept as a plain constant (rather
-  // than read from GM_info) since GM_info isn't guaranteed to be exposed
-  // under @grant none across both Tampermonkey and Safari's Userscripts.
-  // Bump this alongside @version whenever the version changes.
-  const YTCC_VERSION = "0.99.6";
+  /**
+   * Mirrors the @version header above; kept as a plain constant (rather
+   * than read from GM_info) since GM_info isn't guaranteed to be exposed
+   * under @grant none across both Tampermonkey and Safari's Userscripts.
+   * Bump this alongside @version whenever the version changes.
+   * @type {string}
+   */
+  const YTCC_VERSION = "0.99.7";
+
+  // ----- Type definitions (documentation and editor checks only) -----
+
+  /**
+   * One author's saved marks. Every color is `#RRGGBBAA` (alpha included).
+   * @typedef {Object} YTCC_Mark
+   * @property {string} [authorFont] CSS font-family value for `#author-name`.
+   * @property {string} [authorColor] Plain text color of `#author-name`.
+   * @property {string} [authorHighlight] Rounded "chip" background on `#author-name`, shaped like YouTube's `#author-name.owner`.
+   * @property {string} [chatHighlight] Background color of the whole message row.
+   */
+
+  /**
+   * Stored under `ytcc_author_marks`, keyed by author key.
+   * @typedef {Object<string, YTCC_Mark>} YTCC_Marks
+   */
+
+  /**
+   * Stored under `ytcc_settings`; defaults are in YTCC_DEFAULT_SETTINGS.
+   * @typedef {Object} YTCC_Settings
+   * @property {boolean} autoLiveChat Switch from Top chat to Live chat on load.
+   * @property {boolean} alternateRows Alternate row backgrounds and separators.
+   * @property {boolean} clickToMention Clicking an author name inserts a mention.
+   * @property {boolean} spamSend Holding Option/Alt while sending keeps the text.
+   * @property {boolean} trackHistory Record where each author has chatted.
+   * @property {boolean} notifyOnMention Show a notification for mentions while the tab is unfocused.
+   * @property {string} mentionRegex Custom pattern for mentions; empty means the viewer's own handle.
+   * @property {number} [score] Kept across imports: the higher value wins.
+   */
+
+  /**
+   * Stored under `ytcc_history`: `{ [authorKey]: { [channelName]: isoTimestamp } }`.
+   * @typedef {Object<string, Object<string, string>>} YTCC_History
+   */
+
+  /**
+   * Where a chat author's channel lives, as far as the message markup tells.
+   * @typedef {Object} YTCC_AuthorChannel
+   * @property {string|null} handle The `@handle`, when the link had one.
+   * @property {string|null} channelId The `UC...` channel ID, when the link had one.
+   * @property {string} url Channel page URL.
+   */
+
+  /**
+   * The channel whose chat is being read (what History stores against).
+   * @typedef {Object} YTCC_CurrentChannel
+   * @property {string} name `@handle`, else channel ID, else display name, else video ID.
+   * @property {string|null} id The `UC...` channel ID when known.
+   * @property {string} source Which detection source produced it ("support-button", "owner-message", "yt-initial-data", "meta-tag", "inline-data" or "video-id").
+   */
+
+  /**
+   * What ytcc_processNode resolves once per chat message.
+   * @typedef {Object} YTCC_MessageData
+   * @property {Element} node The `yt-live-chat-text-message-renderer` element.
+   * @property {string} picture Avatar URL.
+   * @property {Element|null} timestamp The `#timestamp` element.
+   * @property {Element} author The `#author-name` element.
+   * @property {Element|null} chip The `yt-live-chat-author-chip` element.
+   * @property {Element|null} badges The `#chat-badges` element.
+   * @property {Element|null} message The `#message` element.
+   * @property {YTCC_AuthorChannel|null} [channelInfo] The author's channel, if resolvable.
+   * @property {string} [authorKey] `id:<channelId>`, `handle:<@handle>` or `name:<lowercased name>`.
+   */
+
+  /**
+   * One row of the Mark dialog.
+   * @typedef {Object} YTCC_MarkField
+   * @property {string} field Key in YTCC_Mark.
+   * @property {string} label Text shown next to the controls.
+   * @property {string} defaultValue `#RRGGBBAA` the controls show when the field is unset.
+   */
+
+  /**
+   * A color split into what `<input type="color">` and a range slider can hold.
+   * @typedef {Object} YTCC_HexParts
+   * @property {string} color `#RRGGBB`.
+   * @property {number} alpha 0-255.
+   */
+
+  /**
+   * Shape of a genuine owner badge, copied so marks can match it.
+   * @typedef {Object} YTCC_BadgeMetrics
+   * @property {string} borderRadius
+   * @property {string} padding
+   * @property {string} fontWeight
+   */
 
   // ====================================================================
   // 2. STYLESHEET
@@ -473,8 +563,20 @@
   // ytcc_withLock falls back to running unprotected if the API isn't
   // available (older engines); this keeps the script working, just
   // without the cross-tab guarantee, and warns once via the console.
+  /**
+   * Whether the "no Web Locks" console warning has already been shown.
+   * @type {boolean}
+   */
   let ytcc_warnedNoLocks = false;
 
+  /**
+   * Runs `fn` while holding the named cross-tab lock, or unprotected when
+   * the Web Locks API is unavailable.
+   * @template T
+   * @param {string} name Lock name, one per storage key.
+   * @param {() => T | Promise<T>} fn Work to run under the lock.
+   * @returns {Promise<T>} Resolves with what `fn` returns.
+   */
   function ytcc_withLock(name, fn) {
     if (window.navigator && navigator.locks && navigator.locks.request) {
       return navigator.locks.request(name, fn);
@@ -486,8 +588,13 @@
     return Promise.resolve().then(fn);
   }
 
-  // Reads a JSON value from localStorage. Returns null when the key is
-  // empty, or unreadable (that case also warns with `parseWarning`).
+  /**
+   * Reads a JSON value from localStorage. Returns null when the key is
+   * empty, or unreadable (that case also warns with `parseWarning`).
+   * @param {string} key localStorage key.
+   * @param {string} parseWarning Console warning shown if the stored text isn't valid JSON.
+   * @returns {any|null} The parsed value, or null.
+   */
   function ytcc_readJson(key, parseWarning) {
     try {
       return JSON.parse(localStorage.getItem(key)) || null;
@@ -497,9 +604,15 @@
     }
   }
 
-  // The one place this script writes to localStorage. Callers other than
-  // the ytcc_save* functions below must not use it: every write belongs
-  // inside a ytcc_mutate* lock.
+  /**
+   * The one place this script writes to localStorage. Callers other than
+   * the ytcc_save* functions below must not use it: every write belongs
+   * inside a ytcc_mutate* lock.
+   * @param {string} key localStorage key.
+   * @param {any} value Anything JSON.stringify accepts.
+   * @param {string} what Name used in the failure warning ("settings", "author marks", "history").
+   * @returns {void}
+   */
   function ytcc_writeJson(key, value, what) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
@@ -508,10 +621,18 @@
     }
   }
 
-  // Loads the current value, lets `mutator` change it in place (or return
-  // a replacement value), then saves the result - all inside a single
-  // lock acquisition so no other tab's write can land in between the read
-  // and the save.
+  /**
+   * Loads the current value, lets `mutator` change it in place (or return
+   * a replacement value), then saves the result - all inside a single
+   * lock acquisition so no other tab's write can land in between the read
+   * and the save.
+   * @template T
+   * @param {string} lockName Lock to hold (one per storage key).
+   * @param {() => T} load Reads the stored value.
+   * @param {(value: T) => void} save Writes a value back.
+   * @param {(value: T) => any} mutator Edits the value in place and returns nothing, or returns a replacement of type T.
+   * @returns {Promise<T>} The value that was saved.
+   */
   function ytcc_mutateStore(lockName, load, save, mutator) {
     return ytcc_withLock(lockName, async () => {
       const value = load();
@@ -521,20 +642,44 @@
     });
   }
 
+  /**
+   * Changes the stored marks under the marks lock.
+   * @param {(marks: YTCC_Marks) => YTCC_Marks | void} mutator Edits in place, or returns a replacement.
+   * @returns {Promise<YTCC_Marks>} The saved marks.
+   */
   function ytcc_mutateMarks(mutator) {
     return ytcc_mutateStore("ytcc-marks", ytcc_loadMarks, ytcc_saveMarks, mutator);
   }
 
+  /**
+   * Changes the stored settings under the settings lock.
+   * @param {(settings: YTCC_Settings) => YTCC_Settings | void} mutator Edits in place, or returns a replacement.
+   * @returns {Promise<YTCC_Settings>} The saved settings.
+   */
   function ytcc_mutateSettings(mutator) {
     return ytcc_mutateStore("ytcc-settings", ytcc_loadSettings, ytcc_saveSettings, mutator);
   }
 
+  /**
+   * Changes the stored history under the history lock.
+   * @param {(history: YTCC_History) => YTCC_History | void} mutator Edits in place, or returns a replacement.
+   * @returns {Promise<YTCC_History>} The saved history.
+   */
   function ytcc_mutateHistory(mutator) {
     return ytcc_mutateStore("ytcc-history", ytcc_loadHistory, ytcc_saveHistory, mutator);
   }
 
   // ===== Settings Storage (localStorage) ====================
+  /**
+   * localStorage key for YTCC_Settings.
+   * @type {string}
+   */
   const YTCC_SETTINGS_KEY = "ytcc_settings";
+
+  /**
+   * Defaults for every setting; stored values are merged over these.
+   * @type {YTCC_Settings}
+   */
   const YTCC_DEFAULT_SETTINGS = {
     autoLiveChat: true,
     alternateRows: true,
@@ -545,28 +690,47 @@
     mentionRegex: ""
   };
 
+  /**
+   * Reads the settings, filling in defaults for anything not stored.
+   * @returns {YTCC_Settings}
+   */
   function ytcc_loadSettings() {
     const stored = ytcc_readJson(YTCC_SETTINGS_KEY, "YTCC: failed to parse stored settings, using defaults.");
     return Object.assign({}, YTCC_DEFAULT_SETTINGS, stored);
   }
 
+  /**
+   * Writes the settings. Call only through ytcc_mutateSettings.
+   * @param {YTCC_Settings} settings
+   * @returns {void}
+   */
   function ytcc_saveSettings(settings) {
     ytcc_writeJson(YTCC_SETTINGS_KEY, settings, "settings");
   }
 
   // ===== Author Mark Storage (localStorage) ================
-  // Each mark can independently set (all values are #RRGGBBAA, alpha included):
-  //   authorColor      - plain text color on #author-name
-  //   authorHighlight  - a rounded "chip" background on #author-name,
-  //                       matching the shape YouTube uses for #author-name.owner
-  //   chatHighlight    - background color across the whole message row
-  //   authorFont       - CSS font-family value for #author-name
+  // Each mark can set any of its fields independently; they are
+  // described on the YTCC_Mark type.
+
+  /**
+   * localStorage key for YTCC_Marks.
+   * @type {string}
+   */
   const YTCC_MARKS_KEY = "ytcc_author_marks";
 
+  /**
+   * Reads all author marks.
+   * @returns {YTCC_Marks}
+   */
   function ytcc_loadMarks() {
     return ytcc_readJson(YTCC_MARKS_KEY, "YTCC: failed to parse stored author marks, resetting.") || {};
   }
 
+  /**
+   * Writes all author marks. Call only through ytcc_mutateMarks.
+   * @param {YTCC_Marks} marks
+   * @returns {void}
+   */
   function ytcc_saveMarks(marks) {
     ytcc_writeJson(YTCC_MARKS_KEY, marks, "author marks");
   }
@@ -577,16 +741,36 @@
   // Each author/channel pair keeps a single entry that's overwritten with
   // the newest timestamp every time that author chats on that channel,
   // so a channel they haven't visited since keeps its own last-seen time.
+
+  /**
+   * localStorage key for YTCC_History.
+   * @type {string}
+   */
   const YTCC_HISTORY_KEY = "ytcc_history";
 
+  /**
+   * Reads the whole history.
+   * @returns {YTCC_History}
+   */
   function ytcc_loadHistory() {
     return ytcc_readJson(YTCC_HISTORY_KEY, "YTCC: failed to parse stored history, resetting.") || {};
   }
 
+  /**
+   * Writes the whole history. Call only through ytcc_mutateHistory.
+   * @param {YTCC_History} history
+   * @returns {void}
+   */
   function ytcc_saveHistory(history) {
     ytcc_writeJson(YTCC_HISTORY_KEY, history, "history");
   }
 
+  /**
+   * Notes that this author just chatted on the current channel. Does
+   * nothing unless "Track history" is on.
+   * @param {string} authorKey
+   * @returns {void}
+   */
   function ytcc_recordHistory(authorKey) {
     if (!ytcc_loadSettings().trackHistory) return;
 
@@ -600,12 +784,21 @@
     }).catch((e) => console.warn("YTCC: failed to record history.", e));
   }
 
+  /**
+   * Deletes one author's history.
+   * @param {string} key Author key.
+   * @returns {Promise<YTCC_History>} The saved history.
+   */
   function ytcc_clearHistoryForKey(key) {
     return ytcc_mutateHistory((history) => {
       delete history[key];
     });
   }
 
+  /**
+   * Deletes all stored history.
+   * @returns {Promise<YTCC_History>} The saved (empty) history.
+   */
   function ytcc_clearAllHistory() {
     return ytcc_mutateHistory(() => ({}));
   }
@@ -615,6 +808,15 @@
   // ====================================================================
 
   // ----- #RRGGBBAA helpers (native <input type="color"> has no alpha) -----
+
+  /**
+   * Splits `#RRGGBBAA` (alpha optional) into the 6-digit color an
+   * `<input type="color">` accepts and a 0-255 alpha for a range slider.
+   * @param {string|undefined} hex8 Stored color; may be missing.
+   * @param {string} [fallbackColor] Color to use when `hex8` is unusable (default `#000000`).
+   * @param {number} [fallbackAlpha] Alpha to use when `hex8` is unusable (default 255).
+   * @returns {YTCC_HexParts}
+   */
   function ytcc_splitHex8(hex8, fallbackColor, fallbackAlpha) {
     const clean = (hex8 || "").replace("#", "");
     if (clean.length >= 6) {
@@ -625,25 +827,45 @@
     return { color: fallbackColor || "#000000", alpha: fallbackAlpha != null ? fallbackAlpha : 255 };
   }
 
+  /**
+   * Joins a `#RRGGBB` color and a 0-255 alpha into `#RRGGBBAA`.
+   * @param {string} colorHex `#RRGGBB` (defaults to black when empty).
+   * @param {number|string} alpha 0-255; clamped, and 0 when not a number.
+   * @returns {string}
+   */
   function ytcc_combineHex8(colorHex, alpha) {
     const clean = (colorHex || "#000000").replace("#", "");
     const aHex = Math.max(0, Math.min(255, Number(alpha) || 0)).toString(16).padStart(2, "0");
     return `#${clean}${aHex}`;
   }
 
+  /**
+   * Escapes text for use as HTML text. It escapes `&`, `<` and `>` only:
+   * quotes are NOT escaped, so don't use the result inside an attribute
+   * written with a quote the text may contain.
+   * @param {string} str
+   * @returns {string}
+   */
   function ytcc_escapeHtml(str) {
     const div = document.createElement("div");
     div.innerText = str;
     return div.innerHTML;
   }
 
-  // How long to keep watching the page for an element YouTube hasn't
-  // rendered yet (the chat header, the input box) before giving up.
+  /**
+   * How long to keep watching the page for an element YouTube hasn't
+   * rendered yet (the chat header, the input box) before giving up.
+   * @type {number}
+   */
   const YTCC_WAIT_MS = 15000;
 
-  // Runs `attempt` now and, if it returns false (its element isn't there
-  // yet), again after each DOM change until it returns true or
-  // YTCC_WAIT_MS has passed - watching briefly rather than polling forever.
+  /**
+   * Runs `attempt` now and, if it returns false (its element isn't there
+   * yet), again after each DOM change until it returns true or
+   * YTCC_WAIT_MS has passed - watching briefly rather than polling forever.
+   * @param {() => boolean} attempt Tries to set something up; true when done.
+   * @returns {void}
+   */
   function ytcc_whenAvailable(attempt) {
     if (attempt()) return;
     const watcher = new MutationObserver(() => {
@@ -653,7 +875,12 @@
     setTimeout(() => watcher.disconnect(), YTCC_WAIT_MS);
   }
 
-  // Downloads `data` as a timestamped JSON file named `<prefix>-<stamp>.json`.
+  /**
+   * Downloads `data` as a timestamped JSON file named `<prefix>-<stamp>.json`.
+   * @param {any} data Anything JSON.stringify accepts.
+   * @param {string} prefix File name prefix, e.g. "chad-chat-settings".
+   * @returns {void}
+   */
   function ytcc_downloadJson(data, prefix) {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -667,8 +894,13 @@
     URL.revokeObjectURL(url);
   }
 
-  // Opens a file picker for a JSON file and calls onParsed(parsedObject)
-  // once it has been read and parsed. `label` is only used in warnings.
+  /**
+   * Opens a file picker for a JSON file and calls `onParsed` once it has
+   * been read and parsed. A file that isn't valid JSON is only warned about.
+   * @param {string} label What is being imported; used in warnings only.
+   * @param {(parsed: any) => void} onParsed Receives the parsed file contents.
+   * @returns {void}
+   */
   function ytcc_pickJsonFile(label, onParsed) {
     const input = document.createElement("input");
     input.type = "file";
@@ -704,11 +936,15 @@
   // ====================================================================
 
   // ===== Author Identity =====================================
-  // Best-effort resolution of a channel link for the "Visit channel" item
-  // and a stable key to store marks against. YouTube's internal live-chat
-  // markup isn't guaranteed to be stable, so this tries a few strategies
-  // and falls back gracefully (disabling "Visit channel" and keying marks
-  // by name) rather than throwing.
+  /**
+   * Best-effort resolution of a channel link for the "Visit channel" item
+   * and a stable key to store marks against. YouTube's internal live-chat
+   * markup isn't guaranteed to be stable, so this tries a few strategies
+   * and falls back gracefully (disabling "Visit channel" and keying marks
+   * by name) rather than throwing.
+   * @param {Element} node A `yt-live-chat-text-message-renderer`.
+   * @returns {YTCC_AuthorChannel|null} Null when no channel link can be found.
+   */
   function ytcc_getAuthorChannelInfo(node) {
     const linkSelectors = [
       'a[href*="/channel/"]',
@@ -742,6 +978,12 @@
     return null;
   }
 
+  /**
+   * The stable key marks and history are stored under.
+   * @param {string} authorName Display name, used only when there is no channel info.
+   * @param {YTCC_AuthorChannel|null} channelInfo From ytcc_getAuthorChannelInfo.
+   * @returns {string} `id:<channelId>`, `handle:<@handle>` or `name:<lowercased name>`.
+   */
   function ytcc_getAuthorKey(authorName, channelInfo) {
     if (channelInfo) {
       return channelInfo.channelId ? `id:${channelInfo.channelId}` : `handle:${channelInfo.handle}`;
@@ -752,16 +994,23 @@
   }
 
   // ===== Current User Identity =================================
-  // Who "I" am, for the "ytcc-me" row highlight and the default mention
-  // match. Resolved from the participant panel's own author-name element
-  // (tp-yt-iron-pages#panel-pages span#author-name) rather than hardcoded,
-  // so the script works for any viewer, not just the original author.
-  // This element may not exist yet at document-end, so resolution is
-  // retried (cheaply - one querySelector) on every message until it
-  // succeeds, then cached for the rest of the session, since the signed-in
-  // viewer won't change mid-session.
+  /**
+   * Who "I" am, for the "ytcc-me" row highlight and the default mention
+   * match. Resolved from the participant panel's own author-name element
+   * (tp-yt-iron-pages#panel-pages span#author-name) rather than hardcoded,
+   * so the script works for any viewer, not just the original author.
+   * This element may not exist yet at document-end, so resolution is
+   * retried (cheaply - one querySelector) on every message until it
+   * succeeds, then cached for the rest of the session, since the signed-in
+   * viewer won't change mid-session.
+   * @type {string|null}
+   */
   let ytcc_currentUserHandle = null;
 
+  /**
+   * The signed-in viewer's own name as shown in the participant panel.
+   * @returns {string|null} Null until the panel has rendered.
+   */
   function ytcc_resolveCurrentUserHandle() {
     if (ytcc_currentUserHandle) return ytcc_currentUserHandle;
     const el = document.querySelector("tp-yt-iron-pages#panel-pages span#author-name");
@@ -770,9 +1019,13 @@
     return ytcc_currentUserHandle;
   }
 
-  // Strips a leading "@" and normalizes case/whitespace, so the panel's
-  // handle text and a message's author-name text compare equal even if
-  // one includes the "@" and the other doesn't.
+  /**
+   * Strips a leading "@" and normalizes case/whitespace, so the panel's
+   * handle text and a message's author-name text compare equal even if
+   * one includes the "@" and the other doesn't.
+   * @param {string|null|undefined} text
+   * @returns {string}
+   */
   function ytcc_normalizeHandle(text) {
     return (text || "").trim().replace(/^@/, "").toLowerCase();
   }
@@ -808,19 +1061,47 @@
   //      lower-confidence fallback for non-monetized channels.
   //   5) The video ID from the URL, so History entries are at least
   //      distinguishable even with no channel name available yet.
+
+  /**
+   * The cached channel (a confirmed one, or a guess awaiting confirmation).
+   * @type {YTCC_CurrentChannel|null}
+   */
   let ytcc_currentChannelInfo = null;
 
+  /**
+   * Detection sources that lock the channel for the rest of the session.
+   * @type {string[]}
+   */
   const YTCC_CONFIRMED_SOURCES = ["support-button", "owner-message"];
+
+  /**
+   * Minimum time between support-button re-checks while the channel is a guess.
+   * @type {number}
+   */
   const YTCC_SUPPORT_RECHECK_MS = 5000;
+
+  /**
+   * When the support button was last looked for (ms since epoch).
+   * @type {number}
+   */
   let ytcc_lastSupportCheck = 0;
 
+  /**
+   * Whether the cached channel came from a confirmed source.
+   * @returns {boolean}
+   */
   function ytcc_isChannelConfirmed() {
     return !!ytcc_currentChannelInfo && YTCC_CONFIRMED_SOURCES.includes(ytcc_currentChannelInfo.source);
   }
 
-  // Called for every message written by the broadcaster. If the current
-  // guess is already this same channel, its name is kept, so one channel
-  // doesn't end up in History under both its @handle and its ID.
+  /**
+   * Called for every message written by the broadcaster. If the current
+   * guess is already this same channel, its name is kept, so one channel
+   * doesn't end up in History under both its @handle and its ID.
+   * @param {YTCC_AuthorChannel|null} info The owner's resolved channel.
+   * @param {string} authorName The owner's display name in the message.
+   * @returns {void}
+   */
   function ytcc_confirmCurrentChannel(info, authorName) {
     if (ytcc_isChannelConfirmed() || !info || !(info.handle || info.channelId)) return;
     const guess = ytcc_currentChannelInfo;
@@ -835,8 +1116,11 @@
     };
   }
 
-  // While the channel is only a guess, look for the support button again
-  // now and then, in case it was rendered after the guess was made.
+  /**
+   * While the channel is only a guess, look for the support button again
+   * now and then, in case it was rendered after the guess was made.
+   * @returns {void}
+   */
   function ytcc_recheckSupportButton() {
     const now = Date.now();
     if (now - ytcc_lastSupportCheck < YTCC_SUPPORT_RECHECK_MS) return;
@@ -844,6 +1128,11 @@
     ytcc_currentChannelInfo = ytcc_detectChannelFromSupportButton() || ytcc_currentChannelInfo;
   }
 
+  /**
+   * Decodes the escapes (`\n`, `é`...) in a JSON string body.
+   * @param {string} raw The text between the quotes.
+   * @returns {string} The decoded text, or `raw` itself if it can't be decoded.
+   */
   function ytcc_decodeJsonString(raw) {
     try {
       return JSON.parse(`"${raw}"`);
@@ -852,6 +1141,11 @@
     }
   }
 
+  /**
+   * Detection source 1: the "Show your support for @Handle" button in the
+   * message input bar (monetized channels only, English UI only).
+   * @returns {YTCC_CurrentChannel|null}
+   */
   function ytcc_detectChannelFromSupportButton() {
     const button = document.querySelector('button[aria-label*="Show your support for"]');
     if (!button) return null;
@@ -860,13 +1154,23 @@
     return match ? { name: match[1], id: null, source: "support-button" } : null;
   }
 
-  // Picks what History stores for a channel: its @handle if that's what
-  // the source gave us, else the channel ID, else the bare display name
-  // (which can't be linked to - see ytcc_getChannelHistoryLink).
+  /**
+   * Picks what History stores for a channel: its @handle if that's what
+   * the source gave us, else the channel ID, else the bare display name
+   * (which can't be linked to - see ytcc_getChannelHistoryLink).
+   * @param {string} name Handle or display name from the source.
+   * @param {string|null} channelId The `UC...` ID, if the source had one.
+   * @returns {string}
+   */
   function ytcc_pickChannelName(name, channelId) {
     return name.startsWith("@") ? name : (channelId || name);
   }
 
+  /**
+   * Detection source 4a: schema.org `<link itemprop="name">` and
+   * `<meta itemprop="channelId">` tags (unverified against a live page).
+   * @returns {YTCC_CurrentChannel|null}
+   */
   function ytcc_detectChannelFromMetaTags() {
     // <link> elements have no .content property, only the attribute.
     const nameLink = document.querySelector('link[itemprop="name"]');
@@ -877,6 +1181,11 @@
     return { name: ytcc_pickChannelName(name, channelId), id: channelId, source: "meta-tag" };
   }
 
+  /**
+   * Detection source 4b: a `"channelName"` field in an inline script
+   * (unverified against a live page).
+   * @returns {YTCC_CurrentChannel|null}
+   */
   function ytcc_detectChannelFromInlineData() {
     const scripts = document.querySelectorAll("script");
     for (const script of scripts) {
@@ -888,6 +1197,11 @@
     return null;
   }
 
+  /**
+   * Whether a ytInitialData participant carries an "Owner" badge.
+   * @param {any} participant An entry of the participants list (YouTube's own data shape).
+   * @returns {boolean}
+   */
   function ytcc_participantHasOwnerBadge(participant) {
     const badges = participant &&
         participant.liveChatParticipantRenderer &&
@@ -901,6 +1215,11 @@
     });
   }
 
+  /**
+   * Turns a ytInitialData participant into a channel, if it has a name.
+   * @param {any} participant An entry of the participants list (YouTube's own data shape).
+   * @returns {YTCC_CurrentChannel|null}
+   */
   function ytcc_channelInfoFromParticipant(participant) {
     const renderer = participant && participant.liveChatParticipantRenderer;
     if (!renderer) return null;
@@ -910,6 +1229,12 @@
     return { name: ytcc_pickChannelName(name, channelId), id: channelId, source: "yt-initial-data" };
   }
 
+  /**
+   * Detection source 3: `window.ytInitialData`'s participants list - the
+   * entry with an "Owner" badge, else the only entry. Not reliable (see
+   * the notes on fallbacks), so never the only source.
+   * @returns {YTCC_CurrentChannel|null}
+   */
   function ytcc_detectChannelFromInitialData() {
     const data = window.ytInitialData;
     if (!data || typeof data !== "object") return null;
@@ -938,8 +1263,12 @@
     return null;
   }
 
-  // The embedded chat's own URL often has only a "continuation" token, so
-  // fall back to the page containing it (same-origin on youtube.com).
+  /**
+   * The video being watched. The embedded chat's own URL often has only a
+   * "continuation" token, so fall back to the page containing it
+   * (same-origin on youtube.com).
+   * @returns {string|null} Null when neither URL has one.
+   */
   function ytcc_getVideoId() {
     const ownId = new URLSearchParams(window.location.search).get("v");
     if (ownId) return ownId;
@@ -954,6 +1283,12 @@
     }
   }
 
+  /**
+   * The channel History is recorded against, trying the sources in order
+   * of trust (see the list above). Guesses are cached, confirmed results
+   * are locked, and the video-ID fallback is never cached.
+   * @returns {YTCC_CurrentChannel}
+   */
   function ytcc_getCurrentChannelInfo() {
     if (ytcc_currentChannelInfo) {
       if (!ytcc_isChannelConfirmed()) ytcc_recheckSupportButton();
