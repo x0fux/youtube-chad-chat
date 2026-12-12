@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.15
+// @version         0.99.16
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -28,11 +28,17 @@
   // ====================================================================
 
   if (window.trustedTypes && window.trustedTypes.createPolicy) {
-    window.trustedTypes.createPolicy("default", {
-      createHTML: (string) => string,
-      createScriptURL: (string) => string,
-      createScript: (string) => string,
-    });
+    try {
+      window.trustedTypes.createPolicy("default", {
+        createHTML: (string) => string,
+        createScriptURL: (string) => string,
+        createScript: (string) => string,
+      });
+    } catch (e) {
+      // The page already has a default policy (or forbids another): carry
+      // on, so the script still starts.
+      console.warn("YTCC: could not create the default Trusted Types policy; continuing without it.", e);
+    }
   }
 
   /**
@@ -42,7 +48,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.15";
+  const YTCC_VERSION = "0.99.16";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
