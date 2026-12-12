@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.11
+// @version         0.99.12
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -42,7 +42,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.11";
+  const YTCC_VERSION = "0.99.12";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -1835,6 +1835,21 @@
   }
 
   /**
+   * ytcc_processNode, but a message that can't be processed (YouTube's
+   * markup changed, say) is logged and skipped, so one bad message can't
+   * stop the rest of the chat - or the startup scan - from being handled.
+   * @param {Node} node A node found in, or added to, the chat.
+   * @returns {void}
+   */
+  function ytcc_processNodeSafely(node) {
+    try {
+      ytcc_processNode(node);
+    } catch (e) {
+      console.warn("YTCC: failed to process a chat message.", e, node);
+    }
+  }
+
+  /**
    * MutationObserver callback for #chat: processes and notifies for added
    * messages, and unregisters removed ones.
    * @param {MutationRecord[]} mutations
@@ -1844,7 +1859,7 @@
     mutations.forEach((mutation) => {
       if (mutation.type === "childList") {
         mutation.addedNodes.forEach((added) => {
-          ytcc_processNode(added);
+          ytcc_processNodeSafely(added);
           // Only live additions notify - the initial backlog scan below
           // calls ytcc_processNode directly, so old messages never do.
           ytcc_notifyIfMention(added);
@@ -2967,7 +2982,7 @@
     const chats = document.querySelector("#chat");
     if (chats) {
       // Process existing chats
-      chats.querySelectorAll("yt-live-chat-text-message-renderer").forEach(ytcc_processNode);
+      chats.querySelectorAll("yt-live-chat-text-message-renderer").forEach(ytcc_processNodeSafely);
 
       // Create observer and monitor for new chats
       const observer = new MutationObserver(ytcc_mutationObserver);
