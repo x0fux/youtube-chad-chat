@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.3
+// @version         0.99.4
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -39,7 +39,7 @@
   // than read from GM_info) since GM_info isn't guaranteed to be exposed
   // under @grant none across both Tampermonkey and Safari's Userscripts.
   // Bump this alongside @version whenever the version changes.
-  const YTCC_VERSION = "0.99.3";
+  const YTCC_VERSION = "0.99.4";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -1765,6 +1765,30 @@
     }
   }
 
+  // Builds the overlay + dialog shell shared by every dialog, wires the
+  // close button (".ytcc-dialog-close" in `html`) and click-outside-to-
+  // close, and registers it as the active dialog. Callers close any
+  // previous dialog first. Returns the dialog element.
+  function ytcc_createDialog(className, html) {
+    const overlay = document.createElement("div");
+    overlay.className = "ytcc-dialog-overlay";
+
+    const dialog = document.createElement("div");
+    dialog.className = className;
+    dialog.innerHTML = html;
+
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+
+    dialog.querySelector(".ytcc-dialog-close").addEventListener("click", ytcc_closeDialog);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) ytcc_closeDialog();
+    });
+
+    ytcc_activeDialog = overlay;
+    return dialog;
+  }
+
   // ----- Mark dialog -----
   // Three independent color options, each with its own clear ("x") button:
   //   Author color      -> plain text color
@@ -1791,12 +1815,6 @@
     const marks = ytcc_loadMarks();
     const existing = marks[key] || {};
 
-    const overlay = document.createElement("div");
-    overlay.className = "ytcc-dialog-overlay";
-
-    const dialog = document.createElement("div");
-    dialog.className = "ytcc-mark-dialog";
-
     const rowsHtml = YTCC_MARK_FIELDS.map(({ field, label, defaultValue }) => {
       const fallback = ytcc_splitHex8(defaultValue);
       const current = ytcc_splitHex8(existing[field], fallback.color, fallback.alpha);
@@ -1815,7 +1833,7 @@
       `;
     }).join("");
 
-    dialog.innerHTML = `
+    const dialog = ytcc_createDialog("ytcc-mark-dialog", `
       <div class="ytcc-dialog-header">
         <span class="ytcc-dialog-title">Mark ${ytcc_escapeHtml(authorName)}</span>
         <button type="button" class="ytcc-dialog-close" aria-label="Close">\u2715</button>
@@ -1837,10 +1855,7 @@
       <div class="ytcc-dialog-footer">
         <tp-yt-paper-button class="ytcc-unmark-btn">Clear all</tp-yt-paper-button>
       </div>
-    `;
-
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
+    `);
 
     // No explicit "Save" button: every color/alpha change is persisted and
     // applied live immediately.
@@ -1943,8 +1958,6 @@
       });
     });
 
-    dialog.querySelector(".ytcc-dialog-close").addEventListener("click", ytcc_closeDialog);
-
     dialog.querySelector(".ytcc-unmark-btn").addEventListener("click", () => {
       ytcc_mutateMarks((marks) => {
         delete marks[key];
@@ -1960,12 +1973,6 @@
         });
       }).catch((e) => console.warn("YTCC: failed to clear marks.", e));
     });
-
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) ytcc_closeDialog();
-    });
-
-    ytcc_activeDialog = overlay;
   }
 
   // ----- History dialog -----
@@ -1979,12 +1986,6 @@
     const history = ytcc_loadHistory();
     const entries = Object.entries(history[key] || {})
         .sort((a, b) => new Date(b[1]) - new Date(a[1]));
-
-    const overlay = document.createElement("div");
-    overlay.className = "ytcc-dialog-overlay";
-
-    const dialog = document.createElement("div");
-    dialog.className = "ytcc-mark-dialog ytcc-history-dialog";
 
     const rowsHtml = entries.length
         ? entries.map(([channel, iso]) => {
@@ -2001,7 +2002,7 @@
         }).join("")
         : `<tr><td colspan="2" class="ytcc-history-empty">No history recorded yet.</td></tr>`;
 
-    dialog.innerHTML = `
+    const dialog = ytcc_createDialog("ytcc-mark-dialog ytcc-history-dialog", `
       <div class="ytcc-dialog-header">
         <span class="ytcc-dialog-title">${ytcc_escapeHtml(authorName)} History</span>
         <button type="button" class="ytcc-dialog-close" aria-label="Close">\u2715</button>
@@ -2021,24 +2022,13 @@
       <div class="ytcc-dialog-footer">
         <tp-yt-paper-button class="ytcc-clear-history-btn">Clear History</tp-yt-paper-button>
       </div>
-    `;
-
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
-
-    dialog.querySelector(".ytcc-dialog-close").addEventListener("click", ytcc_closeDialog);
+    `);
 
     dialog.querySelector(".ytcc-clear-history-btn").addEventListener("click", () => {
       ytcc_clearHistoryForKey(key)
           .then(() => ytcc_openHistoryDialog(authorName, key))
           .catch((e) => console.warn("YTCC: failed to clear history.", e));
     });
-
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) ytcc_closeDialog();
-    });
-
-    ytcc_activeDialog = overlay;
   }
 
   // ----- Settings dialog -----
@@ -2051,12 +2041,7 @@
     const myHandle = ytcc_resolveCurrentUserHandle();
     const mentionPlaceholder = myHandle ? `Defaults to ${myHandle}` : "Defaults to your handle";
 
-    const overlay = document.createElement("div");
-    overlay.className = "ytcc-dialog-overlay";
-
-    const dialog = document.createElement("div");
-    dialog.className = "ytcc-mark-dialog ytcc-settings-dialog";
-    dialog.innerHTML = `
+    const dialog = ytcc_createDialog("ytcc-mark-dialog ytcc-settings-dialog", `
       <div class="ytcc-dialog-header">
         <span class="ytcc-dialog-title">Chad Chat<span class="ytcc-dialog-version">v${ytcc_escapeHtml(YTCC_VERSION)}</span></span>
         <button type="button" class="ytcc-dialog-close" aria-label="Close">\u2715</button>
@@ -2105,10 +2090,7 @@
       <div class="ytcc-dialog-footer">
         <a class="ytcc-dialog-link" href="https://x.com/_0fux_" target="_blank" rel="noopener noreferrer">𝕏 @_0fux_</a>
       </div>
-    `;
-
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
+    `);
 
     dialog.querySelectorAll(".ytcc-setting-checkbox").forEach((checkbox) => {
       checkbox.addEventListener("change", async () => {
@@ -2146,15 +2128,8 @@
     dialog.querySelector(".ytcc-import-history-btn").addEventListener("click", ytcc_importHistory);
 
     dialog.querySelector(".ytcc-dialog-version").addEventListener("click", ytccee_hit);
-    dialog.querySelector(".ytcc-dialog-close").addEventListener("click", ytcc_closeDialog);
     dialog.querySelector(".ytcc-export-btn").addEventListener("click", ytcc_exportSettings);
     dialog.querySelector(".ytcc-import-btn").addEventListener("click", () => ytcc_importSettings(dialog));
-
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) ytcc_closeDialog();
-    });
-
-    ytcc_activeDialog = overlay;
   }
 
   // Settings files hold marks + settings only; history has its own file.
