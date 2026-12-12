@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.19
+// @version         0.99.20
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -48,7 +48,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.19";
+  const YTCC_VERSION = "0.99.20";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -1026,7 +1026,8 @@
    * and a stable key to store marks against. YouTube's internal live-chat
    * markup isn't guaranteed to be stable, so this tries a few strategies
    * and falls back gracefully (disabling "Visit channel" and keying marks
-   * by name) rather than throwing.
+   * by name) rather than throwing. Links inside the message text
+   * (`#message`) are ignored: anyone can type a link to any channel.
    * @param {Element} node A `yt-live-chat-text-message-renderer`.
    * @returns {YTCC_AuthorChannel|null} Null when no channel link can be found.
    */
@@ -1039,7 +1040,8 @@
     ];
 
     for (const sel of linkSelectors) {
-      const a = node.querySelector(sel);
+      // A link typed into the message text is not the author's own.
+      const a = Array.from(node.querySelectorAll(sel)).find((link) => !link.closest("#message"));
       if (a && a.href) {
         const handleMatch = a.href.match(/\/(@[\w.-]+)/);
         if (handleMatch) {
