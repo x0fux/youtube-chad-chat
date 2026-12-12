@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.1
+// @version         0.99.2
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -28,10 +28,10 @@
   // ====================================================================
 
   if (window.trustedTypes && window.trustedTypes.createPolicy) {
-    window.trustedTypes.createPolicy('default', {
-      createHTML: string => string,
-      createScriptURL: string => string,
-      createScript: string => string,
+    window.trustedTypes.createPolicy("default", {
+      createHTML: (string) => string,
+      createScriptURL: (string) => string,
+      createScript: (string) => string,
     });
   }
 
@@ -39,7 +39,7 @@
   // than read from GM_info) since GM_info isn't guaranteed to be exposed
   // under @grant none across both Tampermonkey and Safari's Userscripts.
   // Bump this alongside @version whenever the version changes.
-  const YTCC_VERSION = "0.99.1";
+  const YTCC_VERSION = "0.99.2";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -1084,28 +1084,23 @@
   // ====================================================================
 
   // ===== Chat Match ========================================
-  // Two concerns, each still a simple (data) => {...} rule run over every
-  // message by ytcc_processNode - the array itself isn't what changed,
-  // just what the two rules do:
+  // Two rules (ytcc_matchRules) run over every message in ytcc_processNode:
   //
-  //   1) "Is this message mine?" - now an exact (normalized) comparison
-  //      against the current viewer's own resolved handle, instead of a
-  //      hardcoded regex for one specific person. Still applies "ytcc-me"
+  //   1) "Is this message mine?" - an exact (normalized) comparison with
+  //      the current viewer's own resolved handle. A match adds "ytcc-me"
   //      to the whole message row.
   //
-  //   2) "Does this message mention me?" - previously highlighted the
-  //      entire row via a hardcoded misspelling-tolerant regex. Now:
-  //        - it's driven by the "Match mention (regex)" setting, so any
-  //          viewer can supply their own misspelling patterns;
-  //        - when that setting is empty, it falls back to an exact
-  //          (escaped, non-pattern) match of the viewer's own handle -
-  //          i.e. the same thing YouTube's own native mention highlight
-  //          already does;
-  //        - instead of highlighting the whole row, it wraps each match
-  //          with <span class="mention style-scope
+  //   2) "Does this message mention me?"
+  //        - It's driven by the "Match mention (regex)" setting, so any
+  //          viewer can supply their own misspelling patterns.
+  //        - When that setting is empty or invalid, it falls back to an
+  //          exact (escaped, non-pattern) match of the viewer's own
+  //          handle - the same thing YouTube's own native mention
+  //          highlight does.
+  //        - Each match is wrapped in <span class="mention style-scope
   //          yt-live-chat-text-message-renderer">, YouTube's own native
   //          class, so it inherits YouTube's default mention styling
-  //          with no ytcc-specific CSS needed - see ytcc_wrapMatchesInElement.
+  //          with no ytcc-specific CSS - see ytcc_wrapMatchesInElement.
 
   // Walks the text nodes under `root` (skipping existing elements, e.g.
   // emoji <img> tags or YouTube's own already-wrapped mention spans) and
@@ -1314,12 +1309,10 @@
   // 8. MESSAGE PROCESSING
   // ====================================================================
 
-  const ytcc_matchObservers = [];
-
   // Caches each message's resolved "data" object (author/message elements,
   // channelInfo, authorKey) keyed by its YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER
   // node, so the delegated 'click'/'contextmenu' listeners on #chat (see
-  // ENTRY POINT) can reuse it instead of re-resolving on every interaction.
+  // ytcc_start) can reuse it instead of re-resolving on every interaction.
   // A WeakMap means entries are GC'd automatically once a message node is
   // removed from the DOM and no longer referenced elsewhere.
   const ytcc_nodeDataMap = new WeakMap();
@@ -1340,23 +1333,24 @@
     }
   ];
 
-  var ytcc_chatIndex = 0;
+  let ytcc_chatIndex = 0;
 
   function ytcc_processNode(node) {
-    if (node && node.nodeName == "YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER") {
-      var data = {
-        "node": node,
-        "picture": node.querySelector("#img").src,
-        "timestamp": node.querySelector("#timestamp"),
-        "author": node.querySelector("#author-name"),
-        "chip": node.querySelector("yt-live-chat-author-chip"),
-        "badges": node.querySelector("#chat-badges"),
-        "message": node.querySelector("#message")
+    if (node && node.nodeName === "YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER") {
+      const data = {
+        node: node,
+        picture: node.querySelector("#img").src,
+        timestamp: node.querySelector("#timestamp"),
+        author: node.querySelector("#author-name"),
+        chip: node.querySelector("yt-live-chat-author-chip"),
+        badges: node.querySelector("#chat-badges"),
+        message: node.querySelector("#message")
       };
 
       // Alternate background color
-      if (ytcc_chatIndex % 2 == 0)
+      if (ytcc_chatIndex % 2 === 0) {
         data.node.classList.add("ytcc-alt");
+      }
       ytcc_chatIndex++;
 
       // If this is a genuine channel-owner message, capture the real
@@ -1380,20 +1374,19 @@
 
       // The full "data" object is cached here (rather than closing over it
       // in a per-node handler) so the delegated 'click'/'contextmenu'
-      // listeners on #chat (see ENTRY POINT) can look it up by ancestor
+      // listeners on #chat (see ytcc_start) can look it up by ancestor
       // node instead of every message wiring its own listeners.
       ytcc_nodeDataMap.set(node, data);
 
-      var rule;
-      for (rule of ytcc_matchRules) {
+      for (const rule of ytcc_matchRules) {
         rule(data);
       }
     }
   }
 
-  function ytcc_mutationObserver(mutations, observer) {
-    mutations.forEach(mutation => {
-      if (mutation.type == "childList") {
+  function ytcc_mutationObserver(mutations) {
+    mutations.forEach((mutation) => {
+      if (mutation.type === "childList") {
         mutation.addedNodes.forEach((added) => {
           ytcc_processNode(added);
           // Only live additions notify - the initial backlog scan below
@@ -2256,9 +2249,9 @@
   // A standalone icon button placed to the left of the header's overflow
   // menu (yt-live-chat-button#live-chat-header-context-menu) and the
   // #close-button, matching their size/position but built as a plain
-  // <button> rather than YouTube's own custom element - the previous
-  // attempt at adding an entry into YouTube's own popup menu didn't work
-  // reliably, so this is a simpler, self-contained control instead.
+  // <button> rather than YouTube's own custom element. Adding an entry
+  // to YouTube's own popup menu was tried and did not work reliably, so
+  // don't retry it.
   function ytcc_createSettingsButton() {
     const button = document.createElement("button");
     button.id = "ytcc-settings-button";
@@ -2346,9 +2339,9 @@
     }
 
     // Add custom stylesheet
-    let styleNode = document.createElement("style");
+    const styleNode = document.createElement("style");
     styleNode.type = "text/css";
-    styleNode.id = "ytcc-stylesheet"
+    styleNode.id = "ytcc-stylesheet";
     styleNode.innerHTML = YTCC_STYLESHEET;
     document.head.appendChild(styleNode);
 
@@ -2356,19 +2349,18 @@
     ytcc_ensureSettingsButtonInstalled();
 
     // Track the chat input's caret position so ytcc_mentionAuthor can
-    // restore it (see ===== Chat Mention =====).
+    // restore it (see section 9, CHAT INPUT).
     ytcc_ensureInputSelectionTracking();
 
     // Chat Highlighter
-    let chats = document.querySelector("#chat");
+    const chats = document.querySelector("#chat");
     if (chats) {
       // Process existing chats
       chats.querySelectorAll("yt-live-chat-text-message-renderer").forEach(ytcc_processNode);
 
       // Create observer and monitor for new chats
-      var observer = new MutationObserver(ytcc_mutationObserver);
-      observer.observe(chats, {childList: true, subtree: true});
-      ytcc_matchObservers.push(observer);
+      const observer = new MutationObserver(ytcc_mutationObserver);
+      observer.observe(chats, { childList: true, subtree: true });
 
       // Left click / right click on an author name: mention / context menu.
       // Delegated to #chat itself (one pair of listeners for the whole chat)
