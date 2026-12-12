@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.5
+// @version         0.99.6
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -39,7 +39,7 @@
   // than read from GM_info) since GM_info isn't guaranteed to be exposed
   // under @grant none across both Tampermonkey and Safari's Userscripts.
   // Bump this alongside @version whenever the version changes.
-  const YTCC_VERSION = "0.99.5";
+  const YTCC_VERSION = "0.99.6";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -2143,6 +2143,17 @@
     dialog.querySelector(".ytcc-import-btn").addEventListener("click", () => ytcc_importSettings(dialog));
   }
 
+  // Brings an open Settings dialog (and the alternate-rows class on <html>)
+  // in line with `settings`, e.g. after an import replaced them.
+  function ytcc_refreshSettingsDialog(dialog, settings) {
+    dialog.querySelectorAll(".ytcc-setting-checkbox").forEach((checkbox) => {
+      checkbox.checked = !!settings[checkbox.dataset.setting];
+    });
+    const regexInput = dialog.querySelector('[data-setting="mentionRegex"]');
+    if (regexInput) regexInput.value = settings.mentionRegex || "";
+    ytcc_applyAlternateRows(settings.alternateRows);
+  }
+
   // Settings files hold marks + settings only; history has its own file.
   function ytcc_exportSettings() {
     ytcc_downloadJson({
@@ -2174,21 +2185,7 @@
           ytcc_reapplyAllMarks();
         }
         if (mergedSettings && dialogForRefresh) {
-          const autoBox = dialogForRefresh.querySelector('[data-setting="autoLiveChat"]');
-          if (autoBox) autoBox.checked = mergedSettings.autoLiveChat;
-          const altBox = dialogForRefresh.querySelector('[data-setting="alternateRows"]');
-          if (altBox) altBox.checked = mergedSettings.alternateRows;
-          ytcc_applyAlternateRows(mergedSettings.alternateRows);
-          const clickBox = dialogForRefresh.querySelector('[data-setting="clickToMention"]');
-          if (clickBox) clickBox.checked = mergedSettings.clickToMention;
-          const spamBox = dialogForRefresh.querySelector('[data-setting="spamSend"]');
-          if (spamBox) spamBox.checked = mergedSettings.spamSend;
-          const historyBox = dialogForRefresh.querySelector('[data-setting="trackHistory"]');
-          if (historyBox) historyBox.checked = mergedSettings.trackHistory;
-          const notifyBox = dialogForRefresh.querySelector('[data-setting="notifyOnMention"]');
-          if (notifyBox) notifyBox.checked = !!mergedSettings.notifyOnMention;
-          const mentionBox = dialogForRefresh.querySelector('[data-setting="mentionRegex"]');
-          if (mentionBox) mentionBox.value = mergedSettings.mentionRegex || "";
+          ytcc_refreshSettingsDialog(dialogForRefresh, mergedSettings);
         }
         console.log("YTCC: settings imported successfully.");
       }).catch((e) => {
