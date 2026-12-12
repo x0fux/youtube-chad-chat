@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.2
+// @version         0.99.3
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -39,7 +39,7 @@
   // than read from GM_info) since GM_info isn't guaranteed to be exposed
   // under @grant none across both Tampermonkey and Safari's Userscripts.
   // Bump this alongside @version whenever the version changes.
-  const YTCC_VERSION = "0.99.2";
+  const YTCC_VERSION = "0.99.3";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -486,35 +486,51 @@
     return Promise.resolve().then(fn);
   }
 
-  // Loads the current value for a storage key, lets `mutator` change it
-  // in place (or return a replacement value), then saves the result -
-  // all inside a single lock acquisition so no other tab's write can
-  // land in between the read and the save.
-  function ytcc_mutateMarks(mutator) {
-    return ytcc_withLock("ytcc-marks", async () => {
-      const marks = ytcc_loadMarks();
-      const result = mutator(marks) ?? marks;
-      ytcc_saveMarks(result);
+  // Reads a JSON value from localStorage. Returns null when the key is
+  // empty, or unreadable (that case also warns with `parseWarning`).
+  function ytcc_readJson(key, parseWarning) {
+    try {
+      return JSON.parse(localStorage.getItem(key)) || null;
+    } catch (e) {
+      console.warn(parseWarning, e);
+      return null;
+    }
+  }
+
+  // The one place this script writes to localStorage. Callers other than
+  // the ytcc_save* functions below must not use it: every write belongs
+  // inside a ytcc_mutate* lock.
+  function ytcc_writeJson(key, value, what) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+      console.warn(`YTCC: failed to save ${what}.`, e);
+    }
+  }
+
+  // Loads the current value, lets `mutator` change it in place (or return
+  // a replacement value), then saves the result - all inside a single
+  // lock acquisition so no other tab's write can land in between the read
+  // and the save.
+  function ytcc_mutateStore(lockName, load, save, mutator) {
+    return ytcc_withLock(lockName, async () => {
+      const value = load();
+      const result = mutator(value) ?? value;
+      save(result);
       return result;
     });
+  }
+
+  function ytcc_mutateMarks(mutator) {
+    return ytcc_mutateStore("ytcc-marks", ytcc_loadMarks, ytcc_saveMarks, mutator);
   }
 
   function ytcc_mutateSettings(mutator) {
-    return ytcc_withLock("ytcc-settings", async () => {
-      const settings = ytcc_loadSettings();
-      const result = mutator(settings) ?? settings;
-      ytcc_saveSettings(result);
-      return result;
-    });
+    return ytcc_mutateStore("ytcc-settings", ytcc_loadSettings, ytcc_saveSettings, mutator);
   }
 
   function ytcc_mutateHistory(mutator) {
-    return ytcc_withLock("ytcc-history", async () => {
-      const history = ytcc_loadHistory();
-      const result = mutator(history) ?? history;
-      ytcc_saveHistory(result);
-      return result;
-    });
+    return ytcc_mutateStore("ytcc-history", ytcc_loadHistory, ytcc_saveHistory, mutator);
   }
 
   // ===== Settings Storage (localStorage) ====================
@@ -530,21 +546,12 @@
   };
 
   function ytcc_loadSettings() {
-    try {
-      const stored = JSON.parse(localStorage.getItem(YTCC_SETTINGS_KEY)) || {};
-      return Object.assign({}, YTCC_DEFAULT_SETTINGS, stored);
-    } catch (e) {
-      console.warn("YTCC: failed to parse stored settings, using defaults.", e);
-      return Object.assign({}, YTCC_DEFAULT_SETTINGS);
-    }
+    const stored = ytcc_readJson(YTCC_SETTINGS_KEY, "YTCC: failed to parse stored settings, using defaults.");
+    return Object.assign({}, YTCC_DEFAULT_SETTINGS, stored);
   }
 
   function ytcc_saveSettings(settings) {
-    try {
-      localStorage.setItem(YTCC_SETTINGS_KEY, JSON.stringify(settings));
-    } catch (e) {
-      console.warn("YTCC: failed to save settings.", e);
-    }
+    ytcc_writeJson(YTCC_SETTINGS_KEY, settings, "settings");
   }
 
   // ===== Author Mark Storage (localStorage) ================
@@ -557,20 +564,11 @@
   const YTCC_MARKS_KEY = "ytcc_author_marks";
 
   function ytcc_loadMarks() {
-    try {
-      return JSON.parse(localStorage.getItem(YTCC_MARKS_KEY)) || {};
-    } catch (e) {
-      console.warn("YTCC: failed to parse stored author marks, resetting.", e);
-      return {};
-    }
+    return ytcc_readJson(YTCC_MARKS_KEY, "YTCC: failed to parse stored author marks, resetting.") || {};
   }
 
   function ytcc_saveMarks(marks) {
-    try {
-      localStorage.setItem(YTCC_MARKS_KEY, JSON.stringify(marks));
-    } catch (e) {
-      console.warn("YTCC: failed to save author marks.", e);
-    }
+    ytcc_writeJson(YTCC_MARKS_KEY, marks, "author marks");
   }
 
   // ===== History Storage (localStorage) ======================
@@ -582,20 +580,11 @@
   const YTCC_HISTORY_KEY = "ytcc_history";
 
   function ytcc_loadHistory() {
-    try {
-      return JSON.parse(localStorage.getItem(YTCC_HISTORY_KEY)) || {};
-    } catch (e) {
-      console.warn("YTCC: failed to parse stored history, resetting.", e);
-      return {};
-    }
+    return ytcc_readJson(YTCC_HISTORY_KEY, "YTCC: failed to parse stored history, resetting.") || {};
   }
 
   function ytcc_saveHistory(history) {
-    try {
-      localStorage.setItem(YTCC_HISTORY_KEY, JSON.stringify(history));
-    } catch (e) {
-      console.warn("YTCC: failed to save history.", e);
-    }
+    ytcc_writeJson(YTCC_HISTORY_KEY, history, "history");
   }
 
   function ytcc_recordHistory(authorKey) {
