@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.16
+// @version         0.99.17
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -48,7 +48,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.16";
+  const YTCC_VERSION = "0.99.17";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -926,16 +926,15 @@
   }
 
   /**
-   * Escapes text for use as HTML text. It escapes `&`, `<` and `>` only:
-   * quotes are NOT escaped, so don't use the result inside an attribute
-   * written with a quote the text may contain.
+   * Escapes text for use in HTML, as text or inside a quoted attribute:
+   * `&`, `<`, `>`, `"` and `'` are all escaped.
    * @param {string} str
    * @returns {string}
    */
   function ytcc_escapeHtml(str) {
     const div = document.createElement("div");
     div.innerText = str;
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   /**
