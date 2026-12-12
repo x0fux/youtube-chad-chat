@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.8
+// @version         0.99.9
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -42,7 +42,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.8";
+  const YTCC_VERSION = "0.99.9";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -136,6 +136,13 @@
   // ====================================================================
 
   // ===== Stylesheet ========================================
+
+  /**
+   * Every rule the script adds to the page; each class and custom
+   * property is prefixed `ytcc-`. Dialog colors come from YouTube's own
+   * `--yt-spec-*` variables so light and dark themes both work.
+   * @type {string}
+   */
   const YTCC_STYLESHEET = `
   :root {
     --ytcc-mention-rgb: 244, 100, 52;
@@ -1893,25 +1900,44 @@
   // ====================================================================
 
   // ===== Chat Mention ======================================
-  // Clicking an author name moves focus/selection away from the chat
-  // input, so document.getSelection() is useless by the time we insert.
-  // YouTube also rebuilds the contenteditable's text nodes on blur / send,
-  // which invalidates a saved Range. Store a character offset into the
-  // current plain text instead, and re-apply it against whatever DOM is
-  // present when the mention is inserted. An empty box (after sending a
-  // chat) resets the offset to 0.
+
+  /**
+   * Where the caret was in the chat input. Clicking an author name moves
+   * focus/selection away from the chat input, so document.getSelection()
+   * is useless by the time we insert. YouTube also rebuilds the
+   * contenteditable's text nodes on blur / send, which invalidates a saved
+   * Range. So a character offset into the current plain text is stored
+   * instead, and re-applied against whatever DOM is present when the
+   * mention is inserted. An empty box (after sending a chat) resets the
+   * offset to 0.
+   * @type {number|null}
+   */
   let ytcc_savedCaretOffset = null;
 
+  /**
+   * The chat message input (the contenteditable `#input`).
+   * @returns {HTMLElement|null} Null until YouTube has rendered it.
+   */
   function ytcc_getInputBox() {
     const panel = document.querySelector("#input-panel");
     const inputField = panel && panel.querySelector("yt-live-chat-text-input-field-renderer");
     return inputField ? inputField.querySelector("#input") : null;
   }
 
+  /**
+   * The input box's text.
+   * @param {HTMLElement|null} inputBox
+   * @returns {string} Empty when there is no box.
+   */
   function ytcc_inputPlainText(inputBox) {
     return inputBox ? (inputBox.innerText || inputBox.textContent || "") : "";
   }
 
+  /**
+   * Character offset of the current selection's start inside the box.
+   * @param {HTMLElement} inputBox
+   * @returns {number|null} Null when there is no selection inside the box.
+   */
   function ytcc_selectionOffsetIn(inputBox) {
     const selection = document.getSelection();
     if (!selection || selection.rangeCount === 0) return null;
@@ -1928,6 +1954,12 @@
     return prefix.toString().length;
   }
 
+  /**
+   * Puts the caret at a character offset in the input box.
+   * @param {HTMLElement} inputBox
+   * @param {number|null} offset Clamped to the text length; null means the end.
+   * @returns {void}
+   */
   function ytcc_setCaretOffset(inputBox, offset) {
     const textLength = ytcc_inputPlainText(inputBox).length;
     let remaining = Math.max(0, Math.min(offset == null ? textLength : offset, textLength));
@@ -1956,6 +1988,11 @@
     selection.addRange(range);
   }
 
+  /**
+   * Remembers the caret position (event handler for the input box and
+   * for selection changes). An empty box resets it to 0.
+   * @returns {void}
+   */
   function ytcc_captureCaretOffset() {
     const inputBox = ytcc_getInputBox();
     if (!inputBox) return;
@@ -1968,6 +2005,10 @@
     if (offset != null) ytcc_savedCaretOffset = offset;
   }
 
+  /**
+   * Starts tracking the caret in the input box (once per box).
+   * @returns {boolean} False while the box doesn't exist yet.
+   */
   function ytcc_trackInputSelection() {
     const inputBox = ytcc_getInputBox();
     if (!inputBox) return false;
@@ -1983,10 +2024,22 @@
     return true;
   }
 
+  /**
+   * Tracks the caret as soon as the input box exists, waiting for it if needed.
+   * @returns {void}
+   */
   function ytcc_ensureInputSelectionTracking() {
     ytcc_whenAvailable(ytcc_trackInputSelection);
   }
 
+  /**
+   * Inserts "@name " into the chat input at the remembered caret
+   * position (the "Click-to-mention" feature). Does nothing when the
+   * setting is off or there is no input box.
+   * @param {string} mention The author's name as shown, e.g. "@handle".
+   * @param {Event} [event] The click; its default action and propagation are stopped.
+   * @returns {void}
+   */
   function ytcc_mentionAuthor(mention, event) {
     if (!ytcc_loadSettings().clickToMention) return;
     if (event) {
@@ -2034,13 +2087,26 @@
   // clears the box itself on send, so the contents are snapshotted just
   // before that happens (capture-phase listeners run first) and put back
   // as soon as the box is seen to have been emptied.
+  /**
+   * Whether this is a Mac (the settings hint says Option instead of Alt).
+   * @returns {boolean}
+   */
   function ytcc_isMac() {
     const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
     return /mac/i.test(platform);
   }
 
+  /**
+   * The send being watched for, if any: the observer waiting for the box
+   * to empty, and the timer that gives up.
+   * @type {{observer: MutationObserver, timer: number}|null}
+   */
   let ytcc_pendingRestore = null;
 
+  /**
+   * Stops waiting for the input box to be cleared.
+   * @returns {void}
+   */
   function ytcc_cancelPendingRestore() {
     if (!ytcc_pendingRestore) return;
     ytcc_pendingRestore.observer.disconnect();
@@ -2048,10 +2114,21 @@
     ytcc_pendingRestore = null;
   }
 
+  /**
+   * Whether the input box holds nothing (no text and no emoji).
+   * @param {HTMLElement} box
+   * @returns {boolean}
+   */
   function ytcc_inputBoxIsEmpty(box) {
     return !ytcc_inputPlainText(box).trim() && !box.querySelector("img");
   }
 
+  /**
+   * Called just before a send with Option/Alt held: snapshots the input
+   * box and puts its contents back once YouTube has cleared it. Does
+   * nothing when "Spam send" is off or the box is empty.
+   * @returns {void}
+   */
   function ytcc_preserveInputOnSend() {
     if (!ytcc_loadSettings().spamSend) return;
     const box = ytcc_getInputBox();
@@ -2099,8 +2176,17 @@
   // Built from the same tp-yt-paper-listbox / tp-yt-paper-item custom
   // elements YouTube already uses on this page (see the chat-mode
   // switcher below), so it inherits YouTube's own theming for free.
+
+  /**
+   * The open author menu, if any.
+   * @type {HTMLElement|null}
+   */
   let ytcc_activeMenu = null;
 
+  /**
+   * Closes the author menu and removes its close listeners.
+   * @returns {void}
+   */
   function ytcc_closeContextMenu() {
     if (ytcc_activeMenu) {
       ytcc_activeMenu.remove();
@@ -2110,12 +2196,23 @@
     }
   }
 
+  /**
+   * Closes the author menu on a click outside it.
+   * @param {MouseEvent} e
+   * @returns {void}
+   */
   function ytcc_onDocumentClickCloseMenu(e) {
     if (ytcc_activeMenu && !ytcc_activeMenu.contains(e.target)) {
       ytcc_closeContextMenu();
     }
   }
 
+  /**
+   * Closes the author menu and any open dialog on Escape. It is only
+   * listening while the author menu is open.
+   * @param {KeyboardEvent} e
+   * @returns {void}
+   */
   function ytcc_onEscCloseMenu(e) {
     if (e.key === "Escape") {
       ytcc_closeContextMenu();
@@ -2123,6 +2220,14 @@
     }
   }
 
+  /**
+   * Opens the right-click menu for an author (Visit channel, Mark...,
+   * History...), kept inside the viewport.
+   * @param {number} x Pointer x (viewport coordinates).
+   * @param {number} y Pointer y (viewport coordinates).
+   * @param {YTCC_MessageData} chatData The clicked message's data.
+   * @returns {void}
+   */
   function ytcc_openContextMenu(x, y, chatData) {
     ytcc_closeContextMenu();
     ytcc_closeDialog();
@@ -2198,6 +2303,11 @@
     }, 0);
   }
 
+  /**
+   * Formats a stored ISO timestamp as local `YYYY-MM-DD HH:MM:SS`.
+   * @param {string} iso An ISO 8601 timestamp.
+   * @returns {string} `iso` itself when it isn't a valid date.
+   */
   function ytcc_formatTimestamp(iso) {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso;
@@ -2205,15 +2315,18 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
 
-  // History channel entries are stored as one of: an "@handle" (resolved
-  // name), a 24-char "UC..." channel ID, an 11-char video ID (fallback
-  // when no channel identity was resolved), a plain display name (some
-  // detection fallbacks have nothing better), or the literal "Unknown
-  // channel" string (fallback when even the video ID was unavailable).
-  // Only the first three can be linked to; they're told apart by shape,
-  // without a stored "kind" flag. Anything else returns null and is shown
-  // as plain text. An 11-char display name without spaces is still
-  // indistinguishable from a video ID.
+  /**
+   * The link for a History channel entry. Entries are stored as one of:
+   * an "@handle" (resolved name), a 24-char "UC..." channel ID, an 11-char
+   * video ID (fallback when no channel identity was resolved), a plain
+   * display name (some detection fallbacks have nothing better), or the
+   * literal "Unknown channel" string (fallback when even the video ID was
+   * unavailable). Only the first three can be linked to; they're told
+   * apart by shape, without a stored "kind" flag. An 11-char display name
+   * without spaces is still indistinguishable from a video ID.
+   * @param {string} name A stored channel entry.
+   * @returns {string|null} The URL, or null when it's shown as plain text.
+   */
   function ytcc_getChannelHistoryLink(name) {
     if (!name) return null;
     if (name.startsWith("@")) return `https://www.youtube.com/${name}`;
@@ -2222,9 +2335,18 @@
     return null;
   }
 
-  // ===== Dialogs (Mark / Settings) ===========================
+  // ===== Dialogs (Mark / History / Settings) ================
+
+  /**
+   * The overlay of the open dialog, if any (only one at a time).
+   * @type {HTMLElement|null}
+   */
   let ytcc_activeDialog = null;
 
+  /**
+   * Closes the open dialog, if any.
+   * @returns {void}
+   */
   function ytcc_closeDialog() {
     if (ytcc_activeDialog) {
       ytcc_activeDialog.remove();
@@ -2232,10 +2354,15 @@
     }
   }
 
-  // Builds the overlay + dialog shell shared by every dialog, wires the
-  // close button (".ytcc-dialog-close" in `html`) and click-outside-to-
-  // close, and registers it as the active dialog. Callers close any
-  // previous dialog first. Returns the dialog element.
+  /**
+   * Builds the overlay + dialog shell shared by every dialog, wires the
+   * close button (".ytcc-dialog-close" in `html`) and click-outside-to-
+   * close, and registers it as the active dialog. Callers close any
+   * previous dialog first.
+   * @param {string} className Classes for the dialog element.
+   * @param {string} html The dialog's inner markup; must contain a `.ytcc-dialog-close`.
+   * @returns {HTMLElement} The dialog element (inside the overlay).
+   */
   function ytcc_createDialog(className, html) {
     const overlay = document.createElement("div");
     overlay.className = "ytcc-dialog-overlay";
@@ -2264,18 +2391,33 @@
   //   Chat highlight    -> full message row background
   // Every color includes an alpha slider alongside the native color swatch,
   // since <input type="color"> alone has no alpha support.
+
+  /**
+   * The color rows of the Mark dialog, in order.
+   * @type {YTCC_MarkField[]}
+   */
   const YTCC_MARK_FIELDS = [
     { field: "authorColor", label: "Author color", defaultValue: "#FFFFFFB3" },
     { field: "authorHighlight", label: "Author highlight", defaultValue: "#00000000" },
     { field: "chatHighlight", label: "Chat highlight", defaultValue: "#00000000" }
   ];
 
-  // Generic CSS font families offered by the "Author font" combobox.
+  /**
+   * Generic CSS font families offered by the "Author font" combobox.
+   * @type {string[]}
+   */
   const YTCC_GENERIC_FONTS = [
     "sans-serif", "serif", "monospace", "cursive", "fantasy",
     "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace", "ui-rounded"
   ];
 
+  /**
+   * Opens the Mark dialog for an author. Every change is saved and applied
+   * to that author's rendered messages immediately; there is no Save button.
+   * @param {string} authorName Display name, shown in the title.
+   * @param {string} key Author key the mark is stored under.
+   * @returns {void}
+   */
   function ytcc_openMarkDialog(authorName, key) {
     ytcc_closeDialog();
 
@@ -2443,10 +2585,15 @@
   }
 
   // ----- History dialog -----
-  // Shows every {channel, last-seen time} entry recorded for this author,
-  // newest first. "Clear History" wipes only this author's entries and
-  // stays open (matching the Mark dialog's "Clear all"), refreshing the
-  // table in place rather than closing.
+  /**
+   * Shows every {channel, last-seen time} entry recorded for this author,
+   * newest first. "Clear History" wipes only this author's entries and
+   * stays open (matching the Mark dialog's "Clear all"), refreshing the
+   * table in place rather than closing.
+   * @param {string} authorName Display name, shown in the title.
+   * @param {string} key Author key the history is stored under.
+   * @returns {void}
+   */
   function ytcc_openHistoryDialog(authorName, key) {
     ytcc_closeDialog();
 
@@ -2498,7 +2645,11 @@
     });
   }
 
-  // ----- Settings dialog -----
+  /**
+   * Opens the Chad Chat settings dialog: the checkboxes and mention
+   * pattern save as they change, plus history and settings import/export.
+   * @returns {void}
+   */
   function ytcc_openSettingsDialog() {
     ytcc_closeDialog();
     ytcc_closeContextMenu();
@@ -2599,8 +2750,13 @@
     dialog.querySelector(".ytcc-import-btn").addEventListener("click", () => ytcc_importSettings(dialog));
   }
 
-  // Brings an open Settings dialog (and the alternate-rows class on <html>)
-  // in line with `settings`, e.g. after an import replaced them.
+  /**
+   * Brings an open Settings dialog (and the alternate-rows class on
+   * `<html>`) in line with `settings`, e.g. after an import replaced them.
+   * @param {HTMLElement} dialog The Settings dialog element.
+   * @param {YTCC_Settings} settings The settings to show.
+   * @returns {void}
+   */
   function ytcc_refreshSettingsDialog(dialog, settings) {
     dialog.querySelectorAll(".ytcc-setting-checkbox").forEach((checkbox) => {
       checkbox.checked = !!settings[checkbox.dataset.setting];
@@ -2610,7 +2766,10 @@
     ytcc_applyAlternateRows(settings.alternateRows);
   }
 
-  // Settings files hold marks + settings only; history has its own file.
+  /**
+   * Downloads the settings file `{ marks, settings }`. History has its own file.
+   * @returns {void}
+   */
   function ytcc_exportSettings() {
     ytcc_downloadJson({
       marks: ytcc_loadMarks(),
@@ -2618,6 +2777,14 @@
     }, "chad-chat-settings");
   }
 
+  /**
+   * Asks for a settings file and imports it: the marks replace the stored
+   * marks, and the settings replace the stored settings (anything the
+   * file lacks falls back to its default, and "Notify on mention" is
+   * forced off where notifications aren't supported).
+   * @param {HTMLElement} [dialogForRefresh] The open Settings dialog to bring up to date afterwards.
+   * @returns {void}
+   */
   function ytcc_importSettings(dialogForRefresh) {
     ytcc_pickJsonFile("settings", (parsed) => {
       const tasks = [];
@@ -2650,12 +2817,20 @@
     });
   }
 
-  // History files are `{ "history": { [authorKey]: { [channel]: isoTimestamp } } }`.
-  // Importing replaces the stored history.
+  /**
+   * Downloads the history file:
+   * `{ "history": { [authorKey]: { [channel]: isoTimestamp } } }`.
+   * @returns {void}
+   */
   function ytcc_exportHistory() {
     ytcc_downloadJson({ history: ytcc_loadHistory() }, "chad-chat-history");
   }
 
+  /**
+   * Asks for a history file and imports it. Importing replaces the stored
+   * history; a file without a `history` object is ignored.
+   * @returns {void}
+   */
   function ytcc_importHistory() {
     ytcc_pickJsonFile("history", (parsed) => {
       if (!parsed || !parsed.history || typeof parsed.history !== "object" || Array.isArray(parsed.history)) {
@@ -2674,12 +2849,16 @@
   let ytccee_c=[];function ytccee_hit(){const e=Date.now();ytccee_c.push(e),ytccee_c.length>5&&ytccee_c.shift(),5===ytccee_c.length&&e-ytccee_c[0]<=3e3&&(ytccee_c=[],ytccee_run())}
 
   // ===== "Chad Chat" Header Button ============================
-  // A standalone icon button placed to the left of the header's overflow
-  // menu (yt-live-chat-button#live-chat-header-context-menu) and the
-  // #close-button, matching their size/position but built as a plain
-  // <button> rather than YouTube's own custom element. Adding an entry
-  // to YouTube's own popup menu was tried and did not work reliably, so
-  // don't retry it.
+
+  /**
+   * A standalone icon button placed to the left of the header's overflow
+   * menu (yt-live-chat-button#live-chat-header-context-menu) and the
+   * #close-button, matching their size/position but built as a plain
+   * `<button>` rather than YouTube's own custom element. Adding an entry
+   * to YouTube's own popup menu was tried and did not work reliably, so
+   * don't retry it.
+   * @returns {HTMLButtonElement} The button; clicking it opens the settings dialog.
+   */
   function ytcc_createSettingsButton() {
     const button = document.createElement("button");
     button.id = "ytcc-settings-button";
@@ -2701,6 +2880,10 @@
     return button;
   }
 
+  /**
+   * Puts the settings button in the chat header (once).
+   * @returns {boolean} True when it is installed; false while the header isn't rendered yet.
+   */
   function ytcc_installSettingsButton() {
     if (document.getElementById("ytcc-settings-button")) return true;
     const contextMenuButton = document.querySelector("yt-live-chat-button#live-chat-header-context-menu");
@@ -2709,7 +2892,11 @@
     return true;
   }
 
-  // The header may not be rendered yet this early, so wait for it.
+  /**
+   * Installs the settings button, waiting for the header if it isn't
+   * rendered yet this early.
+   * @returns {void}
+   */
   function ytcc_ensureSettingsButtonInstalled() {
     ytcc_whenAvailable(ytcc_installSettingsButton);
   }
@@ -2719,6 +2906,13 @@
   // Everything that runs on load lives in ytcc_start(); nothing else in this file executes on load.
   // ====================================================================
 
+  /**
+   * Everything that happens on load: spam-send listeners, applying the
+   * stored settings, the notification check, auto Live chat, the
+   * stylesheet, the header button, caret tracking, the existing messages
+   * and the live observer, and the delegated click/right-click handlers.
+   * @returns {void}
+   */
   function ytcc_start() {
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" || !e.altKey || e.shiftKey || e.isComposing) return;
