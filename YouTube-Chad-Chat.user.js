@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.14
+// @version         0.99.15
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -42,7 +42,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.14";
+  const YTCC_VERSION = "0.99.15";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -770,40 +770,116 @@
   }
 
   /**
-   * Notes that this author just chatted on the current channel. Does
-   * nothing unless "Track history" is on.
+   * How long recorded history waits in memory before it is saved. Saving
+   * rewrites the whole stored history, so messages that arrive within this
+   * window are saved together. Closing or crashing the tab can lose up to
+   * this much; hiding the page saves at once.
+   * @type {number}
+   */
+  const YTCC_HISTORY_FLUSH_MS = 2000;
+
+  /**
+   * History recorded but not yet saved: author key -> ISO time of that
+   * author's latest message. The channel is not stored here; it is looked
+   * up when the batch is saved.
+   * @type {Map<string, string>}
+   */
+  let ytcc_pendingHistory = new Map();
+
+  /**
+   * Timer that will save the pending history, while there is any.
+   * @type {number|null}
+   */
+  let ytcc_historyFlushTimer = null;
+
+  /**
+   * Notes that this author just chatted. It is kept in memory and saved
+   * with the rest of its batch (see ytcc_flushHistory). Does nothing
+   * unless "Track history" is on.
    * @param {string} authorKey
    * @returns {void}
    */
   function ytcc_recordHistory(authorKey) {
     if (!ytcc_loadSettings().trackHistory) return;
 
-    const channelInfo = ytcc_getCurrentChannelInfo();
-    if (!channelInfo || !channelInfo.name) return;
+    ytcc_pendingHistory.set(authorKey, new Date().toISOString());
+    if (ytcc_historyFlushTimer === null) {
+      ytcc_historyFlushTimer = setTimeout(ytcc_flushHistory, YTCC_HISTORY_FLUSH_MS);
+    }
+  }
 
-    ytcc_mutateHistory((history) => {
+  /**
+   * Puts pending entries into a history object under one channel name.
+   * @param {YTCC_History} history Changed in place.
+   * @param {Map<string, string>} pending Author key -> ISO time.
+   * @param {string} channelName
+   * @returns {void}
+   */
+  function ytcc_addPendingHistory(history, pending, channelName) {
+    pending.forEach((iso, authorKey) => {
       const entry = history[authorKey] || {};
-      entry[channelInfo.name] = new Date().toISOString();
+      entry[channelName] = iso;
       history[authorKey] = entry;
+    });
+  }
+
+  /**
+   * Saves the pending history in one write, against the channel as it is
+   * now. Runs when the batch timer fires and when the page is hidden.
+   * @returns {Promise<any>} Resolves once saved (or at once when nothing is pending).
+   */
+  function ytcc_flushHistory() {
+    if (ytcc_historyFlushTimer !== null) {
+      clearTimeout(ytcc_historyFlushTimer);
+      ytcc_historyFlushTimer = null;
+    }
+    if (ytcc_pendingHistory.size === 0) return Promise.resolve();
+
+    const batch = ytcc_pendingHistory;
+    ytcc_pendingHistory = new Map();
+
+    const channelInfo = ytcc_getCurrentChannelInfo();
+    if (!channelInfo || !channelInfo.name) return Promise.resolve();
+
+    return ytcc_mutateHistory((history) => {
+      ytcc_addPendingHistory(history, batch, channelInfo.name);
     }).catch((e) => console.warn("YTCC: failed to record history.", e));
   }
 
   /**
-   * Deletes one author's history.
+   * The stored history with the not-yet-saved entries included, for
+   * anything that shows or exports history.
+   * @returns {YTCC_History}
+   */
+  function ytcc_loadHistoryWithPending() {
+    const history = ytcc_loadHistory();
+    if (ytcc_pendingHistory.size > 0) {
+      const channelInfo = ytcc_getCurrentChannelInfo();
+      if (channelInfo && channelInfo.name) {
+        ytcc_addPendingHistory(history, ytcc_pendingHistory, channelInfo.name);
+      }
+    }
+    return history;
+  }
+
+  /**
+   * Deletes one author's history, saved or not yet saved.
    * @param {string} key Author key.
    * @returns {Promise<YTCC_History>} The saved history.
    */
   function ytcc_clearHistoryForKey(key) {
+    ytcc_pendingHistory.delete(key);
     return ytcc_mutateHistory((history) => {
       delete history[key];
     });
   }
 
   /**
-   * Deletes all stored history.
+   * Deletes all history, saved or not yet saved.
    * @returns {Promise<YTCC_History>} The saved (empty) history.
    */
   function ytcc_clearAllHistory() {
+    ytcc_pendingHistory.clear();
     return ytcc_mutateHistory(() => ({}));
   }
 
@@ -2296,7 +2372,7 @@
     const historyItem = document.createElement("tp-yt-paper-item");
     historyItem.className = "ytcc-context-menu-item";
     historyItem.textContent = "History\u2026";
-    const historyCount = Object.keys(ytcc_loadHistory()[key] || {}).length;
+    const historyCount = Object.keys(ytcc_loadHistoryWithPending()[key] || {}).length;
     const historyBadge = document.createElement("span");
     historyBadge.className = "ytcc-menu-badge";
     historyBadge.textContent = historyCount;
@@ -2620,7 +2696,7 @@
   function ytcc_openHistoryDialog(authorName, key) {
     ytcc_closeDialog();
 
-    const history = ytcc_loadHistory();
+    const history = ytcc_loadHistoryWithPending();
     const entries = Object.entries(history[key] || {})
         .sort((a, b) => new Date(b[1]) - new Date(a[1]));
 
@@ -2846,7 +2922,7 @@
    * @returns {void}
    */
   function ytcc_exportHistory() {
-    ytcc_downloadJson({ history: ytcc_loadHistory() }, "chad-chat-history");
+    ytcc_downloadJson({ history: ytcc_loadHistoryWithPending() }, "chad-chat-history");
   }
 
   /**
@@ -2860,6 +2936,7 @@
         console.warn("YTCC: failed to import history file: no history found in it.");
         return;
       }
+      ytcc_pendingHistory.clear();
       ytcc_mutateHistory(() => parsed.history).then(() => {
         console.log("YTCC: history imported successfully.");
       }).catch((e) => {
@@ -2937,6 +3014,12 @@
    * @returns {void}
    */
   function ytcc_start() {
+    // Save batched history as soon as the tab is hidden or closed.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") ytcc_flushHistory();
+    });
+    window.addEventListener("pagehide", ytcc_flushHistory);
+
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" || !e.altKey || e.shiftKey || e.isComposing) return;
       const box = ytcc_getInputBox();
