@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.4
+// @version         0.99.5
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -39,7 +39,7 @@
   // than read from GM_info) since GM_info isn't guaranteed to be exposed
   // under @grant none across both Tampermonkey and Safari's Userscripts.
   // Bump this alongside @version whenever the version changes.
-  const YTCC_VERSION = "0.99.4";
+  const YTCC_VERSION = "0.99.5";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -635,6 +635,22 @@
     const div = document.createElement("div");
     div.innerText = str;
     return div.innerHTML;
+  }
+
+  // How long to keep watching the page for an element YouTube hasn't
+  // rendered yet (the chat header, the input box) before giving up.
+  const YTCC_WAIT_MS = 15000;
+
+  // Runs `attempt` now and, if it returns false (its element isn't there
+  // yet), again after each DOM change until it returns true or
+  // YTCC_WAIT_MS has passed - watching briefly rather than polling forever.
+  function ytcc_whenAvailable(attempt) {
+    if (attempt()) return;
+    const watcher = new MutationObserver(() => {
+      if (attempt()) watcher.disconnect();
+    });
+    watcher.observe(document.body, { childList: true, subtree: true });
+    setTimeout(() => watcher.disconnect(), YTCC_WAIT_MS);
   }
 
   // Downloads `data` as a timestamped JSON file named `<prefix>-<stamp>.json`.
@@ -1512,12 +1528,7 @@
   }
 
   function ytcc_ensureInputSelectionTracking() {
-    if (ytcc_trackInputSelection()) return;
-    const watcher = new MutationObserver(() => {
-      if (ytcc_trackInputSelection()) watcher.disconnect();
-    });
-    watcher.observe(document.body, { childList: true, subtree: true });
-    setTimeout(() => watcher.disconnect(), 15000);
+    ytcc_whenAvailable(ytcc_trackInputSelection);
   }
 
   function ytcc_mentionAuthor(mention, event) {
@@ -2245,15 +2256,9 @@
     return true;
   }
 
+  // The header may not be rendered yet this early, so wait for it.
   function ytcc_ensureSettingsButtonInstalled() {
-    if (ytcc_installSettingsButton()) return;
-    // The header may not be rendered yet this early; watch briefly for it
-    // rather than polling forever.
-    const watcher = new MutationObserver(() => {
-      if (ytcc_installSettingsButton()) watcher.disconnect();
-    });
-    watcher.observe(document.body, { childList: true, subtree: true });
-    setTimeout(() => watcher.disconnect(), 15000);
+    ytcc_whenAvailable(ytcc_installSettingsButton);
   }
 
   // ====================================================================
