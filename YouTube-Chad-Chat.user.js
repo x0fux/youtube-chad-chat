@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.20.1
+// @version         0.20.3
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -17,6 +17,7 @@
 // @compatible      opera
 // @compatible      safari
 // @run-at          document-end
+// @grant           none
 // ==/UserScript==
 
 (function () {
@@ -34,7 +35,7 @@
   // than read from GM_info) since GM_info isn't guaranteed to be exposed
   // under @grant none across both Tampermonkey and Safari's Userscripts.
   // Bump this alongside @version whenever the version changes.
-  const YTCC_VERSION = "0.20.1";
+  const YTCC_VERSION = "0.20.3";
 
   // ===== Stylesheet ========================================
   const YTCC_STYLESHEET = `
@@ -67,6 +68,10 @@
   }
 
   yt-live-chat-text-message-renderer #author-name {
+    cursor: pointer;
+  }
+
+  yt-live-chat-text-message-renderer yt-img-shadow {
     cursor: pointer;
   }
 
@@ -720,9 +725,7 @@
   }
 
   function ytcc_clearAllHistory() {
-    return ytcc_withLock("ytcc-history", async () => {
-      ytcc_saveHistory({});
-    });
+    return ytcc_mutateHistory(() => ({}));
   }
 
   function ytcc_formatTimestamp(iso) {
@@ -733,20 +736,20 @@
   }
 
   // History channel entries are stored as one of: an "@handle" (resolved
-  // name), a ~24-char channel ID, an 11-char video ID (fallback when no
-  // channel identity was resolved), or the literal "Unknown channel"
-  // string (fallback when even the video ID was unavailable). Video and
-  // channel IDs are their fixed, distinct lengths, which is what makes
-  // them distinguishable from each other without a stored "kind" flag.
-  // Note: the meta-tag/inline-data detection fallbacks (see
-  // ytcc_detectChannelFromMetaTags/InlineData above) return a plain
-  // display name with none of these shapes, so entries recorded from
-  // those paths won't resolve to a working link here.
+  // name), a 24-char "UC..." channel ID, an 11-char video ID (fallback
+  // when no channel identity was resolved), a plain display name (some
+  // detection fallbacks have nothing better), or the literal "Unknown
+  // channel" string (fallback when even the video ID was unavailable).
+  // Only the first three can be linked to; they're told apart by shape,
+  // without a stored "kind" flag. Anything else returns null and is shown
+  // as plain text. An 11-char display name without spaces is still
+  // indistinguishable from a video ID.
   function ytcc_getChannelHistoryLink(name) {
-    if (!name || name === "Unknown channel") return null;
+    if (!name) return null;
     if (name.startsWith("@")) return `https://www.youtube.com/${name}`;
-    if (name.length === 11) return `https://www.youtube.com/watch?v=${name}`;
-    return `https://www.youtube.com/channel/${name}`;
+    if (/^UC[\w-]{22}$/.test(name)) return `https://www.youtube.com/channel/${name}`;
+    if (/^[\w-]{11}$/.test(name)) return `https://www.youtube.com/watch?v=${name}`;
+    return null;
   }
 
 
@@ -807,11 +810,12 @@
   // ----- Current (broadcasting) channel, for History -----
   // The live_chat page doesn't show the streaming channel's name in one
   // guaranteed place, so several sources are tried, in order of how
-  // trustworthy they are. Once any of the first four succeeds the result
-  // is locked in for the rest of the session (they should all agree, and
-  // locking avoids re-scanning the DOM on every single chat message).
-  // Only the final video-ID fallback is left unlocked, so detection keeps
-  // retrying the real sources on later calls until one of them appears.
+  // trustworthy they are. The first two are "confirmed": once either one
+  // succeeds, the result is locked in for the rest of the session. A
+  // result from 3 or 4 is a guess: it's cached to avoid re-scanning the
+  // DOM on every single chat message, but a confirmed source showing up
+  // later replaces it. The final video-ID fallback isn't cached at all,
+  // so detection keeps retrying the real sources until one appears.
   //
   //   1) The "Show your support for @Handle" aria-label on the Super
   //      Thanks / heart button in the message input bar - confirmed
@@ -836,14 +840,38 @@
   //      distinguishable even with no channel name available yet.
   let ytcc_currentChannelInfo = null;
 
-  function ytcc_confirmCurrentChannel(info) {
-    if (!ytcc_currentChannelInfo && info && (info.handle || info.channelId)) {
-      ytcc_currentChannelInfo = {
-        name: info.handle || info.channelId,
-        id: info.channelId || null,
-        source: "owner-message"
-      };
-    }
+  const YTCC_CONFIRMED_SOURCES = ["support-button", "owner-message"];
+  const YTCC_SUPPORT_RECHECK_MS = 5000;
+  let ytcc_lastSupportCheck = 0;
+
+  function ytcc_isChannelConfirmed() {
+    return !!ytcc_currentChannelInfo && YTCC_CONFIRMED_SOURCES.includes(ytcc_currentChannelInfo.source);
+  }
+
+  // Called for every message written by the broadcaster. If the current
+  // guess is already this same channel, its name is kept, so one channel
+  // doesn't end up in History under both its @handle and its ID.
+  function ytcc_confirmCurrentChannel(info, authorName) {
+    if (ytcc_isChannelConfirmed() || !info || !(info.handle || info.channelId)) return;
+    const guess = ytcc_currentChannelInfo;
+    const guessIsRight = guess && (
+        (info.channelId && guess.id === info.channelId) ||
+        [info.handle, authorName].some((name) => name && ytcc_normalizeHandle(name) === ytcc_normalizeHandle(guess.name))
+    );
+    ytcc_currentChannelInfo = {
+      name: guessIsRight ? guess.name : (info.handle || info.channelId),
+      id: info.channelId || null,
+      source: "owner-message"
+    };
+  }
+
+  // While the channel is only a guess, look for the support button again
+  // now and then, in case it was rendered after the guess was made.
+  function ytcc_recheckSupportButton() {
+    const now = Date.now();
+    if (now - ytcc_lastSupportCheck < YTCC_SUPPORT_RECHECK_MS) return;
+    ytcc_lastSupportCheck = now;
+    ytcc_currentChannelInfo = ytcc_detectChannelFromSupportButton() || ytcc_currentChannelInfo;
   }
 
   function ytcc_decodeJsonString(raw) {
@@ -862,11 +890,21 @@
     return match ? { name: match[1], id: null, source: "support-button" } : null;
   }
 
+  // Picks what History stores for a channel: its @handle if that's what
+  // the source gave us, else the channel ID, else the bare display name
+  // (which can't be linked to - see ytcc_getChannelHistoryLink).
+  function ytcc_pickChannelName(name, channelId) {
+    return name.startsWith("@") ? name : (channelId || name);
+  }
+
   function ytcc_detectChannelFromMetaTags() {
+    // <link> elements have no .content property, only the attribute.
     const nameLink = document.querySelector('link[itemprop="name"]');
-    if (!nameLink || !nameLink.content) return null;
+    const name = nameLink && nameLink.getAttribute("content");
+    if (!name) return null;
     const channelIdMeta = document.querySelector('meta[itemprop="channelId"]');
-    return { name: nameLink.content, id: channelIdMeta ? channelIdMeta.content : null, source: "meta-tag" };
+    const channelId = (channelIdMeta && channelIdMeta.content) || null;
+    return { name: ytcc_pickChannelName(name, channelId), id: channelId, source: "meta-tag" };
   }
 
   function ytcc_detectChannelFromInlineData() {
@@ -899,7 +937,7 @@
     const name = renderer.authorName && renderer.authorName.simpleText;
     if (!name) return null;
     const channelId = renderer.authorExternalChannelId || null;
-    return { name, id: channelId, source: "yt-initial-data" };
+    return { name: ytcc_pickChannelName(name, channelId), id: channelId, source: "yt-initial-data" };
   }
 
   function ytcc_detectChannelFromInitialData() {
@@ -930,8 +968,27 @@
     return null;
   }
 
+  // The embedded chat's own URL often has only a "continuation" token, so
+  // fall back to the page containing it (same-origin on youtube.com).
+  function ytcc_getVideoId() {
+    const ownId = new URLSearchParams(window.location.search).get("v");
+    if (ownId) return ownId;
+    try {
+      const top = window.top.location;
+      const topId = new URLSearchParams(top.search).get("v");
+      if (topId) return topId;
+      const liveMatch = top.pathname.match(/^\/live\/([\w-]{11})(?:\/|$)/);
+      return liveMatch ? liveMatch[1] : null;
+    } catch (e) {
+      return null; // Embedded on another site: its URL isn't readable.
+    }
+  }
+
   function ytcc_getCurrentChannelInfo() {
-    if (ytcc_currentChannelInfo) return ytcc_currentChannelInfo;
+    if (ytcc_currentChannelInfo) {
+      if (!ytcc_isChannelConfirmed()) ytcc_recheckSupportButton();
+      return ytcc_currentChannelInfo;
+    }
 
     const detected = ytcc_detectChannelFromSupportButton()
         || ytcc_detectChannelFromInitialData()
@@ -944,7 +1001,7 @@
     }
 
     // Not cached: keep retrying the real sources above on future calls.
-    const videoId = new URLSearchParams(window.location.search).get("v");
+    const videoId = ytcc_getVideoId();
     return { name: videoId || "Unknown channel", id: null, source: "video-id" };
   }
 
@@ -1655,18 +1712,16 @@
       const tasks = [];
 
       if (parsed.marks && typeof parsed.marks === "object") {
-        tasks.push(ytcc_withLock("ytcc-marks", async () => {
-          ytcc_saveMarks(parsed.marks);
-        }));
+        tasks.push(ytcc_mutateMarks(() => parsed.marks));
       }
 
       let mergedSettings = null;
       if (parsed.settings && typeof parsed.settings === "object") {
-        tasks.push(ytcc_withLock("ytcc-settings", async () => {
+        tasks.push(ytcc_mutateSettings((current) => {
           mergedSettings = Object.assign({}, YTCC_DEFAULT_SETTINGS, parsed.settings);
           if (!ytcc_isNotificationSupported()) mergedSettings.notifyOnMention = false;
-          mergedSettings.score = Math.max(ytcc_loadSettings().score || 0, mergedSettings.score || 0);
-          ytcc_saveSettings(mergedSettings);
+          mergedSettings.score = Math.max(current.score || 0, mergedSettings.score || 0);
+          return mergedSettings;
         }));
       }
 
@@ -1710,9 +1765,7 @@
         console.warn("YTCC: failed to import history file: no history found in it.");
         return;
       }
-      ytcc_withLock("ytcc-history", async () => {
-        ytcc_saveHistory(parsed.history);
-      }).then(() => {
+      ytcc_mutateHistory(() => parsed.history).then(() => {
         console.log("YTCC: history imported successfully.");
       }).catch((e) => {
         console.warn("YTCC: failed to import history file.", e);
@@ -2084,7 +2137,7 @@
       data.channelInfo = ytcc_getAuthorChannelInfo(node);
       data.authorKey = ytcc_getAuthorKey(data.author.innerText, data.channelInfo);
       if (data.author.classList.contains("owner")) {
-        ytcc_confirmCurrentChannel(data.channelInfo);
+        ytcc_confirmCurrentChannel(data.channelInfo, data.author.innerText);
       }
       node.dataset.ytccAuthorKey = data.authorKey;
       ytcc_registerNode(data.authorKey, node);
@@ -2096,19 +2149,6 @@
       // listeners on #chat (see ENTRY POINT) can look it up by ancestor
       // node instead of every message wiring its own listeners.
       ytcc_nodeDataMap.set(node, data);
-
-      // Click profile picture: open a full-size (s1024) version in a new tab
-      const photoWrapper = node.querySelector("yt-img-shadow");
-      if (photoWrapper) {
-        photoWrapper.style.cursor = "pointer";
-        photoWrapper.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const img = photoWrapper.querySelector("img");
-          if (!img || !img.src) return;
-          const fullSizeUrl = img.src.replace(/=s\d+-/, "=s1024-");
-          window.open(fullSizeUrl, "_blank", "noopener,noreferrer");
-        });
-      }
 
       var rule;
       for (rule of ytcc_matchRules) {
@@ -2142,6 +2182,21 @@
     const node = authorEl.closest("yt-live-chat-text-message-renderer");
     if (!node) return null;
     return ytcc_nodeDataMap.get(node) || null;
+  }
+
+  // Click profile picture: open a full-size (s1024) version in a new tab.
+  // Called from the delegated 'click' listener on #chat. Returns true if
+  // the click was on a chat message's profile picture.
+  function ytcc_handlePhotoClick(e) {
+    const photo = e.target && e.target.closest && e.target.closest("yt-img-shadow");
+    if (!photo || !photo.closest("yt-live-chat-text-message-renderer")) return false;
+    e.stopPropagation();
+    const img = photo.querySelector("img");
+    if (img && img.src) {
+      const fullSizeUrl = img.src.replace(/=s\d+-/, "=s1024-");
+      window.open(fullSizeUrl, "_blank", "noopener,noreferrer");
+    }
+    return true;
   }
 
 
@@ -2286,6 +2341,7 @@
     // "Click-to-mention" off is then just the settings check inside
     // ytcc_mentionAuthor, with nothing to attach or detach per node.
     chats.addEventListener("click", (e) => {
+      if (ytcc_handlePhotoClick(e)) return;
       const data = ytcc_getMessageDataFromEvent(e);
       if (!data) return;
       e.preventDefault();
