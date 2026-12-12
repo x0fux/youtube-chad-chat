@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.17
+// @version         0.99.18
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -48,7 +48,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.17";
+  const YTCC_VERSION = "0.99.18";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -1590,8 +1590,8 @@
    * Walks every text node under `root` and replaces each regex match with
    * a `<span class="mention ...">`, splicing the surrounding text back in
    * around it. Only text nodes are changed, so elements such as emoji
-   * `<img>` tags are left alone; text inside existing elements, including
-   * YouTube's own `span.mention`, is matched too.
+   * `<img>` tags are left alone, and text already inside a
+   * `span.mention` (YouTube's own, or one added earlier) is skipped.
    * @param {Element} root The message text element.
    * @param {RegExp} regex Must carry the "g" flag.
    * @returns {boolean} True if anything was wrapped.
@@ -1600,7 +1600,11 @@
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     const textNodes = [];
     let node;
-    while ((node = walker.nextNode())) textNodes.push(node);
+    while ((node = walker.nextNode())) {
+      // Text already marked as a mention (by YouTube, or by an earlier
+      // pass) stays as it is.
+      if (!node.parentElement.closest("span.mention")) textNodes.push(node);
+    }
 
     let matchedAny = false;
 
