@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.99.10
+// @version         0.99.11
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -42,7 +42,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "0.99.10";
+  const YTCC_VERSION = "0.99.11";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -99,6 +99,7 @@
    * @typedef {Object} YTCC_MessageData
    * @property {Node} node The `yt-live-chat-text-message-renderer` element.
    * @property {Element} author The `#author-name` element.
+   * @property {string} [authorName] Its text, read once when the message is processed.
    * @property {Element|null} message The `#message` element.
    * @property {YTCC_AuthorChannel|null} [channelInfo] The author's channel, if resolvable.
    * @property {string} [authorKey] `id:<channelId>`, `handle:<@handle>` or `name:<lowercased name>`.
@@ -1759,7 +1760,7 @@
   const ytcc_matchRules = [
     (data) => {
       const myHandle = ytcc_resolveCurrentUserHandle();
-      if (myHandle && ytcc_normalizeHandle(data.author.innerText) === ytcc_normalizeHandle(myHandle)) {
+      if (myHandle && ytcc_normalizeHandle(data.authorName) === ytcc_normalizeHandle(myHandle)) {
         data.node.classList.add("ytcc-me");
       }
     },
@@ -1793,6 +1794,8 @@
         author: node.querySelector("#author-name"),
         message: node.querySelector("#message")
       };
+      // innerText makes the browser lay the page out, so read it once and share it.
+      data.authorName = data.author.innerText;
 
       // Alternate background color
       if (ytcc_chatIndex % 2 === 0) {
@@ -1810,9 +1813,9 @@
 
       // Resolve author identity (for "Visit channel" + persistent marks)
       data.channelInfo = ytcc_getAuthorChannelInfo(node);
-      data.authorKey = ytcc_getAuthorKey(data.author.innerText, data.channelInfo);
+      data.authorKey = ytcc_getAuthorKey(data.authorName, data.channelInfo);
       if (data.author.classList.contains("owner")) {
-        ytcc_confirmCurrentChannel(data.channelInfo, data.author.innerText);
+        ytcc_confirmCurrentChannel(data.channelInfo, data.authorName);
       }
       node.dataset.ytccAuthorKey = data.authorKey;
       ytcc_registerNode(data.authorKey, node);
