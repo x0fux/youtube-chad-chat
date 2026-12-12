@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.0.1
+// @version         1.0.2
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -48,7 +48,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "1.0.1";
+  const YTCC_VERSION = "1.0.2";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
@@ -81,7 +81,7 @@
    */
 
   /**
-   * Stored under `ytcc_history`: `{ [authorKey]: { [channelName]: isoTimestamp } }`.
+   * Stored under `ytcc_history`: `{ [authorKey]: { [channelHandle]: isoTimestamp } }`.
    * @typedef {Object<string, Object<string, string>>} YTCC_History
    */
 
@@ -96,9 +96,9 @@
   /**
    * The channel whose chat is being read (what History stores against).
    * @typedef {Object} YTCC_CurrentChannel
-   * @property {string} name `@handle`, else channel ID, else display name, else video ID.
-   * @property {string|null} id The `UC...` channel ID when known.
-   * @property {string} source Which detection source produced it ("support-button", "owner-message", "yt-initial-data", "meta-tag", "inline-data" or "video-id").
+   * @property {string|null} handle The `@handle`, when the source had one.
+   * @property {string|null} id The `UC...` channel ID, when the source had one. Never null when `handle` is.
+   * @property {string} source Which detection source produced it ("support-button", "owner-message", "yt-initial-data", "meta-tag" or "inline-data").
    */
 
   /**
@@ -756,10 +756,12 @@
 
   // ===== History Storage (localStorage) ======================
   // Only active when the "Track history" setting is checked. Structure:
-  //   { [authorKey]: { [channelName]: isoTimestampOfMostRecentAppearance } }
+  //   { [authorKey]: { [channelHandle]: isoTimestampOfMostRecentAppearance } }
   // Each author/channel pair keeps a single entry that's overwritten with
   // the newest timestamp every time that author chats on that channel,
   // so a channel they haven't visited since keeps its own last-seen time.
+  // Channels are only ever stored by @handle: while the handle isn't known
+  // and can't be looked up, nothing is recorded.
 
   /**
    * localStorage key for YTCC_History.
@@ -824,55 +826,70 @@
   }
 
   /**
-   * Puts pending entries into a history object under one channel name.
+   * Puts pending entries into a history object under one channel.
    * @param {YTCC_History} history Changed in place.
    * @param {Map<string, string>} pending Author key -> ISO time.
-   * @param {string} channelName
+   * @param {string} channelHandle
    * @returns {void}
    */
-  function ytcc_addPendingHistory(history, pending, channelName) {
+  function ytcc_addPendingHistory(history, pending, channelHandle) {
     pending.forEach((iso, authorKey) => {
       const entry = history[authorKey] || {};
-      entry[channelName] = iso;
+      entry[channelHandle] = iso;
       history[authorKey] = entry;
     });
   }
 
   /**
    * Saves the pending history in one write, against the channel as it is
-   * now. Runs when the batch timer fires and when the page is hidden.
-   * @returns {Promise<any>} Resolves once saved (or at once when nothing is pending).
+   * now. Runs when the batch timer fires and when the page is hidden. If
+   * only the channel's ID is known, its handle is looked up first; the
+   * entries stay pending meanwhile, so clearing history still covers them.
+   * Entries are dropped when no handle can be found. Nothing is awaited
+   * when the handle is already known, so a closing page still saves.
+   * @returns {Promise<any>} Resolves once saved or dropped (or at once when nothing is pending).
    */
-  function ytcc_flushHistory() {
+  async function ytcc_flushHistory() {
     if (ytcc_historyFlushTimer !== null) {
       clearTimeout(ytcc_historyFlushTimer);
       ytcc_historyFlushTimer = null;
     }
-    if (ytcc_pendingHistory.size === 0) return Promise.resolve();
+    if (ytcc_pendingHistory.size === 0) return;
+
+    let handle = ytcc_getCurrentChannelHandle();
+    if (!handle) {
+      const channelInfo = ytcc_getCurrentChannelInfo();
+      if (channelInfo) {
+        await ytcc_lookUpChannelHandle(channelInfo.id);
+        // Read again: a better source may have turned up during the lookup.
+        handle = ytcc_getCurrentChannelHandle();
+      }
+    }
 
     const batch = ytcc_pendingHistory;
     ytcc_pendingHistory = new Map();
+    if (!handle || batch.size === 0) return;
 
-    const channelInfo = ytcc_getCurrentChannelInfo();
-    if (!channelInfo || !channelInfo.name) return Promise.resolve();
-
-    return ytcc_mutateHistory((history) => {
-      ytcc_addPendingHistory(history, batch, channelInfo.name);
-    }).catch((e) => console.warn("YTCC: failed to record history.", e));
+    try {
+      await ytcc_mutateHistory((history) => {
+        ytcc_addPendingHistory(history, batch, handle);
+      });
+    } catch (e) {
+      console.warn("YTCC: failed to record history.", e);
+    }
   }
 
   /**
    * The stored history with the not-yet-saved entries included, for
-   * anything that shows or exports history.
+   * anything that shows or exports history. Unsaved entries are left out
+   * while the channel's handle isn't known.
    * @returns {YTCC_History}
    */
   function ytcc_loadHistoryWithPending() {
     const history = ytcc_loadHistory();
     if (ytcc_pendingHistory.size > 0) {
-      const channelInfo = ytcc_getCurrentChannelInfo();
-      if (channelInfo && channelInfo.name) {
-        ytcc_addPendingHistory(history, ytcc_pendingHistory, channelInfo.name);
-      }
+      const handle = ytcc_getCurrentChannelHandle();
+      if (handle) ytcc_addPendingHistory(history, ytcc_pendingHistory, handle);
     }
     return history;
   }
@@ -1133,8 +1150,10 @@
   // succeeds, the result is locked in for the rest of the session. A
   // result from 3 or 4 is a guess: it's cached to avoid re-scanning the
   // DOM on every single chat message, but a confirmed source showing up
-  // later replaces it. The final video-ID fallback isn't cached at all,
-  // so detection keeps retrying the real sources until one appears.
+  // later replaces it. A source only counts if it gives an @handle or a
+  // channel ID; with neither, nothing is cached, so detection keeps
+  // retrying until one appears. An ID without a handle is looked up on
+  // YouTube (see ytcc_lookUpChannelHandle).
   //
   //   1) The "Show your support for @Handle" aria-label on the Super
   //      Thanks / heart button in the message input bar - confirmed
@@ -1155,8 +1174,6 @@
   //   4) schema.org meta tags / an inline ytInitialData "channelName"
   //      field, if present - unverified against a live page, kept as a
   //      lower-confidence fallback for non-monetized channels.
-  //   5) The video ID from the URL, so History entries are at least
-  //      distinguishable even with no channel name available yet.
 
   /**
    * The cached channel (a confirmed one, or a guess awaiting confirmation).
@@ -1192,8 +1209,8 @@
 
   /**
    * Called for every message written by the broadcaster. If the current
-   * guess is already this same channel, its name is kept, so one channel
-   * doesn't end up in History under both its @handle and its ID.
+   * guess is already this same channel, its handle is kept, so one channel
+   * doesn't end up in History under two spellings of its handle.
    * @param {YTCC_AuthorChannel|null} info The owner's resolved channel.
    * @param {string} authorName The owner's display name in the message.
    * @returns {void}
@@ -1201,12 +1218,13 @@
   function ytcc_confirmCurrentChannel(info, authorName) {
     if (ytcc_isChannelConfirmed() || !info || !(info.handle || info.channelId)) return;
     const guess = ytcc_currentChannelInfo;
+    const handle = info.handle || ytcc_asHandle(authorName);
     const guessIsRight = guess && (
         (info.channelId && guess.id === info.channelId) ||
-        [info.handle, authorName].some((name) => name && ytcc_normalizeHandle(name) === ytcc_normalizeHandle(guess.name))
+        (handle && guess.handle && ytcc_normalizeHandle(handle) === ytcc_normalizeHandle(guess.handle))
     );
     ytcc_currentChannelInfo = {
-      name: guessIsRight ? guess.name : (info.handle || info.channelId),
+      handle: (guessIsRight && guess.handle) || handle,
       id: info.channelId || null,
       source: "owner-message"
     };
@@ -1247,19 +1265,31 @@
     if (!button) return null;
     const label = button.getAttribute("aria-label") || "";
     const match = label.match(/Show your support for (@\S+)/i);
-    return match ? { name: match[1], id: null, source: "support-button" } : null;
+    return match ? { handle: match[1], id: null, source: "support-button" } : null;
   }
 
   /**
-   * Picks what History stores for a channel: its @handle if that's what
-   * the source gave us, else the channel ID, else the bare display name
-   * (which can't be linked to - see ytcc_getChannelHistoryLink).
-   * @param {string} name Handle or display name from the source.
-   * @param {string|null} channelId The `UC...` ID, if the source had one.
-   * @returns {string}
+   * The text as an @handle, if it is one. Chat shows handles as author
+   * names, but some sources give a channel's display name instead.
+   * @param {string|null|undefined} text
+   * @returns {string|null}
    */
-  function ytcc_pickChannelName(name, channelId) {
-    return name.startsWith("@") ? name : (channelId || name);
+  function ytcc_asHandle(text) {
+    const trimmed = (text || "").trim();
+    return /^@[^\s/]+$/.test(trimmed) ? trimmed : null;
+  }
+
+  /**
+   * Builds a detection result, if the source gave anything usable: a bare
+   * display name identifies no channel.
+   * @param {string|null} name Handle or display name from the source.
+   * @param {string|null} channelId The `UC...` ID, if the source had one.
+   * @param {string} source See YTCC_CurrentChannel.
+   * @returns {YTCC_CurrentChannel|null}
+   */
+  function ytcc_makeCurrentChannel(name, channelId, source) {
+    const handle = ytcc_asHandle(name);
+    return handle || channelId ? { handle, id: channelId, source } : null;
   }
 
   /**
@@ -1271,10 +1301,9 @@
     // <link> elements have no .content property, only the attribute.
     const nameLink = document.querySelector('link[itemprop="name"]');
     const name = nameLink && nameLink.getAttribute("content");
-    if (!name) return null;
     const channelIdMeta = document.querySelector('meta[itemprop="channelId"]');
     const channelId = (channelIdMeta && channelIdMeta.content) || null;
-    return { name: ytcc_pickChannelName(name, channelId), id: channelId, source: "meta-tag" };
+    return ytcc_makeCurrentChannel(name, channelId, "meta-tag");
   }
 
   /**
@@ -1288,7 +1317,7 @@
       const text = script.textContent;
       if (!text || !text.includes("channelName")) continue;
       const match = text.match(/"channelName":"((?:[^"\\]|\\.)*)"/);
-      if (match) return { name: ytcc_decodeJsonString(match[1]), id: null, source: "inline-data" };
+      if (match) return ytcc_makeCurrentChannel(ytcc_decodeJsonString(match[1]), null, "inline-data");
     }
     return null;
   }
@@ -1312,17 +1341,16 @@
   }
 
   /**
-   * Turns a ytInitialData participant into a channel, if it has a name.
+   * Turns a ytInitialData participant into a channel, if it has a handle or an ID.
    * @param {any} participant An entry of the participants list (YouTube's own data shape).
    * @returns {YTCC_CurrentChannel|null}
    */
   function ytcc_channelInfoFromParticipant(participant) {
     const renderer = participant && participant.liveChatParticipantRenderer;
     if (!renderer) return null;
-    const name = renderer.authorName && renderer.authorName.simpleText;
-    if (!name) return null;
+    const name = (renderer.authorName && renderer.authorName.simpleText) || null;
     const channelId = renderer.authorExternalChannelId || null;
-    return { name: ytcc_pickChannelName(name, channelId), id: channelId, source: "yt-initial-data" };
+    return ytcc_makeCurrentChannel(name, channelId, "yt-initial-data");
   }
 
   /**
@@ -1360,30 +1388,10 @@
   }
 
   /**
-   * The video being watched. The embedded chat's own URL often has only a
-   * "continuation" token, so fall back to the page containing it
-   * (same-origin on youtube.com).
-   * @returns {string|null} Null when neither URL has one.
-   */
-  function ytcc_getVideoId() {
-    const ownId = new URLSearchParams(window.location.search).get("v");
-    if (ownId) return ownId;
-    try {
-      const top = window.top.location;
-      const topId = new URLSearchParams(top.search).get("v");
-      if (topId) return topId;
-      const liveMatch = top.pathname.match(/^\/live\/([\w-]{11})(?:\/|$)/);
-      return liveMatch ? liveMatch[1] : null;
-    } catch (e) {
-      return null; // Embedded on another site: its URL isn't readable.
-    }
-  }
-
-  /**
    * The channel History is recorded against, trying the sources in order
-   * of trust (see the list above). Guesses are cached, confirmed results
-   * are locked, and the video-ID fallback is never cached.
-   * @returns {YTCC_CurrentChannel}
+   * of trust (see the list above). Guesses are cached and confirmed
+   * results are locked.
+   * @returns {YTCC_CurrentChannel|null} Null while no source identifies the channel.
    */
   function ytcc_getCurrentChannelInfo() {
     if (ytcc_currentChannelInfo) {
@@ -1391,19 +1399,89 @@
       return ytcc_currentChannelInfo;
     }
 
-    const detected = ytcc_detectChannelFromSupportButton()
+    ytcc_currentChannelInfo = ytcc_detectChannelFromSupportButton()
         || ytcc_detectChannelFromInitialData()
         || ytcc_detectChannelFromMetaTags()
         || ytcc_detectChannelFromInlineData();
+    return ytcc_currentChannelInfo;
+  }
 
-    if (detected) {
-      ytcc_currentChannelInfo = detected;
-      return detected;
+  /**
+   * How long to wait before looking up a channel's handle again after a
+   * failed lookup. Each lookup downloads a whole channel page (about 2 MB
+   * uncompressed).
+   * @type {number}
+   */
+  const YTCC_HANDLE_RETRY_MS = 5 * 60 * 1000;
+
+  /**
+   * How long a handle lookup may take.
+   * @type {number}
+   */
+  const YTCC_HANDLE_TIMEOUT_MS = 15000;
+
+  /**
+   * Handles found by ytcc_lookUpChannelHandle: channel ID -> @handle.
+   * @type {Map<string, string>}
+   */
+  const ytcc_lookedUpHandles = new Map();
+
+  /**
+   * Latest handle lookup per channel ID, running or finished.
+   * @type {Map<string, {startedAt: number, promise: Promise<void>}>}
+   */
+  const ytcc_handleLookups = new Map();
+
+  /**
+   * The streaming channel's @handle, as far as it is known right now.
+   * Never starts a lookup.
+   * @returns {string|null}
+   */
+  function ytcc_getCurrentChannelHandle() {
+    const channelInfo = ytcc_getCurrentChannelInfo();
+    if (!channelInfo) return null;
+    return channelInfo.handle || ytcc_lookedUpHandles.get(channelInfo.id) || null;
+  }
+
+  /**
+   * Reads a channel's @handle from its channel page.
+   * @param {string} channelId The `UC...` ID.
+   * @returns {Promise<string|null>} Null when the page doesn't give one. Rejects when it can't be loaded.
+   */
+  async function ytcc_fetchChannelHandle(channelId) {
+    const response = await fetch(`/channel/${encodeURIComponent(channelId)}`, {
+      signal: AbortSignal.timeout(YTCC_HANDLE_TIMEOUT_MS)
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const html = await response.text();
+    // Make sure the page is about this channel before trusting its URL.
+    if (!html.includes(`"externalId":"${channelId}"`)) return null;
+    const match = html.match(/"vanityChannelUrl":"((?:[^"\\]|\\.)*)"/);
+    const path = match && ytcc_decodeJsonString(match[1]).match(/\/(@[^/?#]+)/);
+    // Non-Latin handles are percent-encoded in the URL.
+    return path ? ytcc_asHandle(decodeURIComponent(path[1])) : null;
+  }
+
+  /**
+   * Looks up a channel's handle and remembers it in ytcc_lookedUpHandles.
+   * Calls made while a lookup is running share it, and a failed one isn't
+   * repeated until YTCC_HANDLE_RETRY_MS has passed.
+   * @param {string} channelId The `UC...` ID.
+   * @returns {Promise<void>} Resolves when the lookup is over, found or not. Never rejects.
+   */
+  function ytcc_lookUpChannelHandle(channelId) {
+    const last = ytcc_handleLookups.get(channelId);
+    if (last && (ytcc_lookedUpHandles.has(channelId) || Date.now() - last.startedAt < YTCC_HANDLE_RETRY_MS)) {
+      return last.promise;
     }
-
-    // Not cached: keep retrying the real sources above on future calls.
-    const videoId = ytcc_getVideoId();
-    return { name: videoId || "Unknown channel", id: null, source: "video-id" };
+    const promise = ytcc_fetchChannelHandle(channelId).then((handle) => {
+      if (handle) ytcc_lookedUpHandles.set(channelId, handle);
+      else console.warn(`YTCC: no handle found for channel ${channelId}; not recording history for now.`);
+    }).catch((e) => {
+      console.warn(`YTCC: failed to look up the handle of channel ${channelId}; not recording history for now.`, e);
+    });
+    ytcc_handleLookups.set(channelId, { startedAt: Date.now(), promise });
+    return promise;
   }
 
   // ====================================================================
@@ -2708,14 +2786,13 @@
   }
 
   /**
-   * The link for a History channel entry. Entries are stored as one of:
-   * an "@handle" (resolved name), a 24-char "UC..." channel ID, an 11-char
-   * video ID (fallback when no channel identity was resolved), a plain
-   * display name (some detection fallbacks have nothing better), or the
-   * literal "Unknown channel" string (fallback when even the video ID was
-   * unavailable). Only the first three can be linked to; they're told
-   * apart by shape, without a stored "kind" flag. An 11-char display name
-   * without spaces is still indistinguishable from a video ID.
+   * The link for a History channel entry. New entries are always an
+   * "@handle", but history saved or exported by older versions can also
+   * hold a 24-char "UC..." channel ID, an 11-char video ID, a plain display
+   * name or the literal "Unknown channel". Only the first three can be
+   * linked to; they're told apart by shape, without a stored "kind" flag.
+   * An 11-char display name without spaces is still indistinguishable from
+   * a video ID.
    * @param {string} name A stored channel entry.
    * @returns {string|null} The URL, or null when it's shown as plain text.
    */
