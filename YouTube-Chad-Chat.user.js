@@ -73,6 +73,7 @@
    * @property {boolean} alternateRows Alternate row backgrounds and separators.
    * @property {boolean} clickToMention Clicking an author name inserts a mention.
    * @property {boolean} spamSend Holding Option/Alt while sending keeps the text.
+   * @property {boolean} segmentedChats Send a message over the character limit one segment at a time.
    * @property {boolean} trackHistory Record where each author has chatted.
    * @property {boolean} notifyOnMention Show a notification for mentions while the tab is unfocused.
    * @property {string} mentionRegex Custom pattern for mentions; empty means the viewer's own handle.
@@ -124,6 +125,13 @@
    * @typedef {Object} YTCC_HexParts
    * @property {string} color `#RRGGBB`.
    * @property {number} alpha 0-255.
+   */
+
+  /**
+   * The smallest part of a typed message that can't be cut in two.
+   * @typedef {Object} YTCC_InputUnit
+   * @property {string|Element} content One character, or an emoji or mention element.
+   * @property {number} cost What it counts for towards YouTube's character limit.
    */
 
   /**
@@ -695,6 +703,7 @@
     alternateRows: true,
     clickToMention: true,
     spamSend: true,
+    segmentedChats: true,
     trackHistory: false,
     notifyOnMention: false,
     mentionRegex: ""
@@ -2006,7 +2015,7 @@
 
   // ====================================================================
   // 9. CHAT INPUT
-  // Caret tracking and click-to-mention, then spam send.
+  // Caret tracking and click-to-mention, then spam send, then segmented chats.
   // ====================================================================
 
   // ===== Chat Mention ======================================
@@ -2236,13 +2245,14 @@
   /**
    * Called just before a send with Option/Alt held: snapshots the input
    * box and puts its contents back once YouTube has cleared it. Does
-   * nothing when "Spam send" is off or the box is empty.
+   * nothing when "Spam send" is off or the box is empty, or when only a
+   * segment of the message is about to go out (the rest stays by itself).
    * @returns {void}
    */
   function ytcc_preserveInputOnSend() {
     if (!ytcc_loadSettings().spamSend) return;
     const box = ytcc_getInputBox();
-    if (!box || ytcc_inputBoxIsEmpty(box)) return;
+    if (!box || ytcc_inputBoxIsEmpty(box) || ytcc_needsSegmenting(box)) return;
 
     ytcc_cancelPendingRestore();
     const savedHtml = box.innerHTML;
@@ -2275,6 +2285,278 @@
       observer,
       timer: setTimeout(ytcc_cancelPendingRestore, 2000)
     };
+  }
+
+  // ===== Segmented chats =======================================
+  // A message over YouTube's character limit can't be sent: YouTube
+  // disables the send button and ignores Enter. With this feature both
+  // stay usable, and each press sends only as much of the message as
+  // fits (ending in "...") and leaves the rest in the box, until what is
+  // left fits and is sent the normal way.
+  //
+  // YouTube's own #count element (characters remaining, negative when
+  // over) decides whether a message is too long. Sending goes through the
+  // same event YouTube's Enter handler fires, so its own checks (slow
+  // mode, the limit) still apply to every segment.
+
+  /**
+   * Put at the end of every segment but the last. Three periods rather
+   * than the single ellipsis character, which YouTube's filter may dislike.
+   * @type {string}
+   */
+  const YTCC_SEGMENT_ELLIPSIS = "...";
+
+  /**
+   * What a channel emote counts for when YouTube's data doesn't say.
+   * @type {number}
+   */
+  const YTCC_DEFAULT_EMOTE_COST = 10;
+
+  /**
+   * Fired by YouTube's input box to send its contents (Enter was pressed).
+   * @type {string}
+   */
+  const YTCC_SEND_EVENT = "yt-live-chat-send-message";
+
+  /**
+   * True from sending a segment until Enter is pressed anew, so that
+   * holding the key down doesn't send the remaining segments too.
+   * @type {boolean}
+   */
+  let ytcc_segmentJustSent = false;
+
+  /**
+   * The #send-button being watched for the end of a slow mode countdown.
+   * @type {Element|null}
+   */
+  let ytcc_watchedSendButton = null;
+
+  /**
+   * An element of the message input bar the box belongs to.
+   * @param {HTMLElement} box
+   * @param {string} selector
+   * @returns {Element|null}
+   */
+  function ytcc_queryInputBar(box, selector) {
+    const bar = box.closest("yt-live-chat-message-input-renderer");
+    return bar && bar.querySelector(selector);
+  }
+
+  /**
+   * How many characters YouTube says are left; negative when over the limit.
+   * @param {HTMLElement} box
+   * @returns {number} NaN when YouTube's counter can't be read.
+   */
+  function ytcc_remainingCharacters(box) {
+    const count = ytcc_queryInputBar(box, "#count");
+    return count ? parseInt(count.textContent, 10) : NaN;
+  }
+
+  /**
+   * Whether sending now should send only the first segment.
+   * @param {HTMLElement|null} box
+   * @returns {boolean}
+   */
+  function ytcc_needsSegmenting(box) {
+    return !!box && ytcc_remainingCharacters(box) < 0 && ytcc_loadSettings().segmentedChats;
+  }
+
+  /**
+   * Breaks the input box's contents into the smallest pieces a message can
+   * be cut between, with what each counts towards the limit. YouTube's
+   * #overflow-text wrapper (the grayed out part) is looked through.
+   * @param {HTMLElement} box
+   * @returns {YTCC_InputUnit[]}
+   */
+  function ytcc_readInputUnits(box) {
+    const field = box.closest("yt-live-chat-text-input-field-renderer");
+    const emoteCost = (field && field.data && field.data.emojiCharacterCount) || YTCC_DEFAULT_EMOTE_COST;
+    const units = [];
+    const read = (parent) => {
+      parent.childNodes.forEach((node) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          // By code point, so an emoji is never cut in half.
+          for (const char of node.nodeValue) units.push({ content: char, cost: char.length });
+        } else if (node.nodeName === "IMG") {
+          // Channel emotes have an ID; standard emoji count as their own text.
+          units.push({ content: node.cloneNode(true), cost: node.dataset.emojiId ? emoteCost : node.alt.length });
+        } else if (node.nodeName === "SPAN") {
+          read(node);
+        } else if (node.nodeType === Node.ELEMENT_NODE && node.textContent) {
+          // YouTube's mention element: can't be cut.
+          units.push({ content: node.cloneNode(true), cost: node.textContent.length });
+        }
+      });
+    };
+    read(box);
+    return units;
+  }
+
+  /**
+   * Replaces the input box's contents, puts the caret at the end and lets
+   * YouTube know, which updates its counter and grayed out text.
+   *
+   * Emoji and mentions go in as copies. When YouTube empties the box it
+   * strips its "style-scope" class from what was in there, and it ignores
+   * elements without that class, so an element can't be put in twice.
+   * @param {HTMLElement} box
+   * @param {YTCC_InputUnit[]} units
+   * @returns {void}
+   */
+  function ytcc_writeInputUnits(box, units) {
+    box.replaceChildren(...units.map(({ content }) =>
+        typeof content === "string" ? content : content.cloneNode(true)));
+    box.normalize();
+    box.focus();
+
+    // YouTube only grays out the excess with the caret inside the text.
+    const range = document.createRange();
+    const last = box.lastChild;
+    range.selectNodeContents(last && last.nodeType === Node.TEXT_NODE ? last : box);
+    range.collapse(false);
+    const selection = document.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  }
+
+  /**
+   * Splits off the first segment: the cut replaces the last space that
+   * leaves room for the "...", or if there is none, comes after as much as
+   * fits. Spaces around the cut and around the whole message are dropped.
+   * @param {YTCC_InputUnit[]} units The whole message.
+   * @param {number} limit YouTube's character limit.
+   * @returns {{segment: YTCC_InputUnit[], rest: YTCC_InputUnit[]}}
+   */
+  function ytcc_splitFirstSegment(units, limit) {
+    const isSpace = (unit) => typeof unit.content === "string" && /\s/.test(unit.content);
+    const trim = (list) => {
+      let start = 0;
+      let end = list.length;
+      while (start < end && isSpace(list[start])) start++;
+      while (end > start && isSpace(list[end - 1])) end--;
+      return list.slice(start, end);
+    };
+
+    const message = trim(units);
+    // Only surrounding spaces put it over the limit.
+    if (ytcc_unitsCost(message) <= limit) return { segment: message, rest: [] };
+
+    const available = limit - YTCC_SEGMENT_ELLIPSIS.length;
+    let fits = 0;
+    let used = 0;
+    while (used + message[fits].cost <= available) used += message[fits++].cost;
+
+    // The message doesn't start with a space, so 0 means there is none.
+    let cut = fits;
+    while (cut > 0 && !isSpace(message[cut])) cut--;
+    if (cut === 0) cut = fits;
+
+    return {
+      segment: [
+        ...trim(message.slice(0, cut)),
+        { content: YTCC_SEGMENT_ELLIPSIS, cost: YTCC_SEGMENT_ELLIPSIS.length }
+      ],
+      rest: trim(message.slice(cut))
+    };
+  }
+
+  /**
+   * What the units count for towards the limit in total.
+   * @param {YTCC_InputUnit[]} units
+   * @returns {number}
+   */
+  function ytcc_unitsCost(units) {
+    return units.reduce((total, unit) => total + unit.cost, 0);
+  }
+
+  /**
+   * Sends the first segment of an over-limit message and leaves the rest
+   * in the box. If YouTube doesn't take the segment, the whole message is
+   * put back.
+   * @param {HTMLElement} box
+   * @returns {void}
+   */
+  function ytcc_sendFirstSegment(box) {
+    // Slow mode: YouTube wouldn't send anything yet.
+    if (ytcc_queryInputBar(box, "#send-button[countdown-active]")) return;
+
+    const units = ytcc_readInputUnits(box);
+    const limit = ytcc_unitsCost(units) + ytcc_remainingCharacters(box);
+    const { segment, rest } = ytcc_splitFirstSegment(units, limit);
+
+    ytcc_cancelPendingRestore();
+    ytcc_writeInputUnits(box, segment);
+    // The box fits the limit now, so this isn't intercepted again.
+    box.dispatchEvent(new CustomEvent(YTCC_SEND_EVENT, { bubbles: true, composed: true }));
+
+    // YouTube empties the box as it sends.
+    if (!ytcc_inputBoxIsEmpty(box)) {
+      console.warn("YTCC: YouTube didn't send the message segment; putting the message back.");
+      ytcc_writeInputUnits(box, units);
+      return;
+    }
+    ytcc_segmentJustSent = true;
+    if (rest.length) ytcc_writeInputUnits(box, rest);
+  }
+
+  /**
+   * Takes over an attempt to send (Enter or the send button) when the
+   * message is too long; otherwise leaves it to YouTube.
+   * @param {Event} e YouTube's send event, or a click anywhere.
+   * @returns {void}
+   */
+  function ytcc_onSendAttempt(e) {
+    if (e.type === "click" && !(e.target.closest && e.target.closest("#send-button"))) return;
+    const box = ytcc_getInputBox();
+    if (!ytcc_needsSegmenting(box)) return;
+    if (!box.closest("yt-live-chat-message-input-renderer").contains(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    ytcc_sendFirstSegment(box);
+  }
+
+  /**
+   * Ignores the repeats of an Enter key that is still held down from
+   * sending a segment.
+   * @param {KeyboardEvent} e
+   * @returns {void}
+   */
+  function ytcc_onEnterRepeat(e) {
+    if (e.key !== "Enter") return;
+    if (!e.repeat) {
+      ytcc_segmentJustSent = false;
+      return;
+    }
+    const box = ytcc_getInputBox();
+    if (!ytcc_segmentJustSent || !box || !box.contains(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
+  /**
+   * Enables the send button for an over-limit message (or disables it
+   * again if "Segmented chats" was just turned off). YouTube disables it
+   * on every change to such a message and when a slow mode countdown ends,
+   * so this runs after each of those. Within the limit, and during a
+   * countdown, the button is left to YouTube.
+   * @returns {void}
+   */
+  function ytcc_updateSendButton() {
+    const box = ytcc_getInputBox();
+    const sendButton = box && ytcc_queryInputBar(box, "#send-button");
+    if (!sendButton) return;
+
+    if (sendButton !== ytcc_watchedSendButton) {
+      ytcc_watchedSendButton = sendButton;
+      new MutationObserver(ytcc_updateSendButton)
+          .observe(sendButton, { attributes: true, attributeFilter: ["countdown-active"] });
+    }
+
+    const button = sendButton.firstElementChild;
+    if (!button || !(ytcc_remainingCharacters(box) < 0) || sendButton.hasAttribute("countdown-active")) return;
+    button.disabled = !ytcc_needsSegmenting(box);
   }
 
   // ====================================================================
@@ -2803,6 +3085,10 @@
           <input type="checkbox" class="ytcc-setting-checkbox" data-setting="spamSend" ${settings.spamSend ? "checked" : ""}>
           <span>Spam send</span>
         </label>
+        <label class="ytcc-setting-row" title="Send a chat that is over the character limit in segments, one each time you send">
+          <input type="checkbox" class="ytcc-setting-checkbox" data-setting="segmentedChats" ${settings.segmentedChats ? "checked" : ""}>
+          <span>Segmented chats</span>
+        </label>
         <label class="ytcc-setting-row" title="Keep track of each chatter's most recent chats on each channel">
           <input type="checkbox" class="ytcc-setting-checkbox" data-setting="trackHistory" ${settings.trackHistory ? "checked" : ""}>
           <span>Track history</span>
@@ -2849,7 +3135,7 @@
 
         ytcc_mutateSettings((settings) => {
           settings[key] = checkbox.checked;
-        }).catch((e) => console.warn("YTCC: failed to save settings.", e));
+        }).then(ytcc_updateSendButton).catch((e) => console.warn("YTCC: failed to save settings.", e));
       });
     });
 
@@ -2886,6 +3172,7 @@
     const regexInput = dialog.querySelector('[data-setting="mentionRegex"]');
     if (regexInput) regexInput.value = settings.mentionRegex || "";
     ytcc_applyAlternateRows(settings.alternateRows);
+    ytcc_updateSendButton();
   }
 
   /**
@@ -3030,7 +3317,7 @@
   // ====================================================================
 
   /**
-   * Everything that happens on load: spam-send listeners, applying the
+   * Everything that happens on load: segment and spam-send listeners, applying the
    * stored settings, the notification check, auto Live chat, the
    * stylesheet, the header button, caret tracking, the existing messages
    * and the live observer, and the delegated click/right-click handlers.
@@ -3044,6 +3331,16 @@
     window.addEventListener("pagehide", ytcc_flushHistory);
 
     document.addEventListener("keydown", ytcc_onEscCloseDialog, true);
+
+    // Segmented chats. Enter is taken over at YouTube's own send event
+    // rather than at the key press, so Enter still picks a suggestion
+    // while the emoji or mention list is open.
+    document.addEventListener("keydown", ytcc_onEnterRepeat, true);
+    document.addEventListener(YTCC_SEND_EVENT, ytcc_onSendAttempt, true);
+    document.addEventListener("click", ytcc_onSendAttempt, true);
+    // Deferred until YouTube has finished updating the button itself.
+    document.addEventListener("yt-live-chat-text-input-field-renderer-character-count-changed",
+        () => queueMicrotask(ytcc_updateSendButton), true);
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" || !e.altKey || e.shiftKey || e.isComposing) return;
