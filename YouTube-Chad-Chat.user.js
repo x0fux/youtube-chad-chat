@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         0.20.3
+// @version         0.20.4
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
 // @homepage        https://github.com/x0fux/youtube-chad-chat
 // @icon            https://github.com/x0fux/youtube-chad-chat/raw/main/icon.png
-// @updateURL       https://github.com/x0fux/youtube-chad-chat/raw/main/YouTube-Chad-Chat.user.js
-// @downloadURL     https://github.com/x0fux/youtube-chad-chat/raw/main/YouTube-Chad-Chat.user.js
+// @updateURL       https://github.com/x0fux/youtube-chad-chat/raw/0.x/YouTube-Chad-Chat.user.js
+// @downloadURL     https://github.com/x0fux/youtube-chad-chat/raw/0.x/YouTube-Chad-Chat.user.js
 // @supportURL      https://github.com/x0fux/youtube-chad-chat/issues
 // @match           *://*.youtube.com/live_chat*
 // @compatible      chrome
@@ -35,7 +35,7 @@
   // than read from GM_info) since GM_info isn't guaranteed to be exposed
   // under @grant none across both Tampermonkey and Safari's Userscripts.
   // Bump this alongside @version whenever the version changes.
-  const YTCC_VERSION = "0.20.3";
+  const YTCC_VERSION = "0.20.4";
 
   // ===== Stylesheet ========================================
   const YTCC_STYLESHEET = `
