@@ -26,18 +26,15 @@ A UserScript that enhances YouTube live chats like a Chad: style the people you 
 
 All three do the same thing, so install only one. Each one updates from its own file.
 
-The older 0.x version is kept on the [`0.x` branch](https://github.com/x0fux/youtube-chad-chat/tree/0.x) and updates separately.
-
 ## Quick start
 
-| To do this | Do this |
-|---|---|
+| To do this | Do this                                                                              |
+|---|--------------------------------------------------------------------------------------|
 | Open the settings | Click the **Chad Chat** button (a flexed arm) in the chat header, next to YouTube's ⋮ menu |
-| Mention someone | Click their name |
-| Style someone, see their history or visit their channel | Right-click their name |
-| See a profile picture full size | Click it |
-| Send a message and keep its text | Hold <kbd>Option</kbd> (Mac) or <kbd>Alt</kbd> while sending |
-| Close a dialog | Press <kbd>Esc</kbd>, click ✕, or click outside it |
+| Mention someone | Click their name                                                                     |
+| Style someone, see their history or visit their channel | Right-click their name                                                               |
+| See a profile picture full size | Click it                                                                             |
+| Send a message and keep its text | Hold <kbd>Option</kbd> (Mac) or <kbd>Alt</kbd> while sending                         |
 
 ## Features
 
