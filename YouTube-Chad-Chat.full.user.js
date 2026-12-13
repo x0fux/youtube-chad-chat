@@ -3021,8 +3021,8 @@
         { field: "chatStyle", type: "style", label: "Style", hint: "Text style of the message text" },
         { field: "chatColor", type: "color", label: "Color", hint: "Text color of the message text", defaultValue: "#FFFFFFFF" },
         { field: "chatHighlight", type: "color", label: "Highlight", hint: "Background of the whole chat row", defaultValue: "#00000000" },
-        { field: "chatMark", type: "color", label: "Mark", hint: "Color of a bar on the left edge of the chat row", defaultValue: "#F46434FF" },
-        { field: "chatMarkSize", type: "size", label: "Mark size", hint: "Width of the mark; choose a mark color to show it", range: YTCC_MARK_SIZE }
+        { field: "chatMark", type: "color", label: "Mark", hint: "Color of a bar on the left edge of the chat row", defaultValue: "#F4643400" },
+        { field: "chatMarkSize", type: "size", label: "Mark size", hint: "Width of the mark; raise the mark's opacity to show it", range: YTCC_MARK_SIZE }
       ]
     }
   ];

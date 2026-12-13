@@ -53,7 +53,7 @@ Make the people you care about stand out. Right-click a name and choose **Styliz
 | **Color** | Text color, with opacity | Same |
 | **Highlight** | A rounded chip behind the name, like the one YouTube gives the channel owner | A background behind the whole row |
 | **Mark** | – | A colored bar on the left edge of the row, with opacity |
-| **Mark size** | – | Width of the mark, 4px to 16px. It shows once you pick a **Mark** color |
+| **Mark size** | – | Width of the mark, 4px to 16px. To show the mark, raise the opacity next to its color |
 
 This works on your own name too, if you want your own messages to stand out.
 
