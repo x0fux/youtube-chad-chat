@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.0.2
+// @version         1.1.0
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -48,13 +48,13 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "1.0.2";
+  const YTCC_VERSION = "1.1.0";
 
   // ----- Type definitions (documentation and editor checks only) -----
 
   /**
-   * One author's saved marks. Every color is `#RRGGBBAA` (alpha included).
-   * @typedef {Object} YTCC_Mark
+   * One author's saved styles. Every color is `#RRGGBBAA` (alpha included).
+   * @typedef {Object} YTCC_Stylize
    * @property {string} [authorFont] CSS font-family value for `#author-name`.
    * @property {string} [authorColor] Plain text color of `#author-name`.
    * @property {string} [authorHighlight] Rounded "chip" background on `#author-name`, shaped like YouTube's `#author-name.owner`.
@@ -62,8 +62,8 @@
    */
 
   /**
-   * Stored under `ytcc_author_marks`, keyed by author key.
-   * @typedef {Object<string, YTCC_Mark>} YTCC_Marks
+   * Stored under `ytcc_author_stylize`, keyed by author key.
+   * @typedef {Object<string, YTCC_Stylize>} YTCC_StylizeMap
    */
 
   /**
@@ -113,9 +113,9 @@
    */
 
   /**
-   * One row of the Mark dialog.
-   * @typedef {Object} YTCC_MarkField
-   * @property {string} field Key in YTCC_Mark.
+   * One row of the Stylize dialog.
+   * @typedef {Object} YTCC_StylizeField
+   * @property {string} field Key in YTCC_Stylize.
    * @property {string} label Text shown next to the controls.
    * @property {string} defaultValue `#RRGGBBAA` the controls show when the field is unset.
    */
@@ -135,7 +135,7 @@
    */
 
   /**
-   * Shape of a genuine owner badge, copied so marks can match it.
+   * Shape of a genuine owner badge, copied so author styles can match it.
    * @typedef {Object} YTCC_BadgeMetrics
    * @property {string} borderRadius
    * @property {string} padding
@@ -282,7 +282,7 @@
     cursor: default;
   }
 
-  /* ----- Dialogs (Mark / Settings) ----- */
+  /* ----- Dialogs (Stylize / History / Settings) ----- */
   .ytcc-dialog-overlay {
     position: fixed;
     inset: 0;
@@ -293,7 +293,7 @@
     justify-content: center;
   }
 
-  .ytcc-mark-dialog {
+  .ytcc-dialog {
     background: var(--yt-live-chat-background-color, #212121);
     color: var(--ytcc-text);
     border-radius: 12px;
@@ -443,7 +443,7 @@
     border-color: #909090;
   }
 
-  /* ----- Mark dialog: Author font combobox ----- */
+  /* ----- Stylize dialog: Author font combobox ----- */
   .ytcc-font-row {
     display: flex;
     align-items: center;
@@ -491,7 +491,7 @@
     background: rgba(128, 128, 128, 0.2);
   }
 
-  .ytcc-marked {
+  .ytcc-stylized {
     transition: background-color 0.2s ease;
   }
 
@@ -565,7 +565,7 @@
 
   // ====================================================================
   // 3. STORAGE
-  // Locks, then settings, marks and history (each read-modify-write goes through its ytcc_mutate* helper).
+  // Locks, then settings, author styles and history (each read-modify-write goes through its ytcc_mutate* helper).
   // ====================================================================
 
   // ===== Cross-Tab Write Safety (Web Locks API) ===============
@@ -628,7 +628,7 @@
    * inside a ytcc_mutate* lock.
    * @param {string} key localStorage key.
    * @param {any} value Anything JSON.stringify accepts.
-   * @param {string} what Name used in the failure warning ("settings", "author marks", "history").
+   * @param {string} what Name used in the failure warning ("settings", "author styles", "history").
    * @returns {void}
    */
   function ytcc_writeJson(key, value, what) {
@@ -661,12 +661,12 @@
   }
 
   /**
-   * Changes the stored marks under the marks lock.
-   * @param {(marks: YTCC_Marks) => YTCC_Marks | void} mutator Edits in place, or returns a replacement.
-   * @returns {Promise<YTCC_Marks>} The saved marks.
+   * Changes the stored author styles under the stylize lock.
+   * @param {(styles: YTCC_StylizeMap) => YTCC_StylizeMap | void} mutator Edits in place, or returns a replacement.
+   * @returns {Promise<YTCC_StylizeMap>} The saved author styles.
    */
-  function ytcc_mutateMarks(mutator) {
-    return ytcc_mutateStore("ytcc-marks", ytcc_loadMarks, ytcc_saveMarks, mutator);
+  function ytcc_mutateStylize(mutator) {
+    return ytcc_mutateStore("ytcc-stylize", ytcc_loadStylize, ytcc_saveStylize, mutator);
   }
 
   /**
@@ -727,31 +727,44 @@
     ytcc_writeJson(YTCC_SETTINGS_KEY, settings, "settings");
   }
 
-  // ===== Author Mark Storage (localStorage) ================
-  // Each mark can set any of its fields independently; they are
-  // described on the YTCC_Mark type.
+  // ===== Author Stylize Storage (localStorage) =============
+  // Each author's entry can set any of its fields independently; they are
+  // described on the YTCC_Stylize type.
 
   /**
-   * localStorage key for YTCC_Marks.
+   * localStorage key for YTCC_StylizeMap.
    * @type {string}
    */
-  const YTCC_MARKS_KEY = "ytcc_author_marks";
+  const YTCC_STYLIZE_KEY = "ytcc_author_stylize";
 
   /**
-   * Reads all author marks.
-   * @returns {YTCC_Marks}
+   * Where versions before 1.1.0 stored the same data. Read only while
+   * nothing is stored under YTCC_STYLIZE_KEY, and never written, so going
+   * back to an older version still finds its data.
+   * @type {string}
    */
-  function ytcc_loadMarks() {
-    return ytcc_readJson(YTCC_MARKS_KEY, "YTCC: failed to parse stored author marks, resetting.") || {};
+  const YTCC_LEGACY_STYLIZE_KEY = "ytcc_author_marks";
+
+  /**
+   * Reads all author styles, or the ones an older version saved if this
+   * version hasn't saved any yet.
+   * @returns {YTCC_StylizeMap}
+   */
+  function ytcc_loadStylize() {
+    let key = YTCC_STYLIZE_KEY;
+    try {
+      if (localStorage.getItem(YTCC_STYLIZE_KEY) === null) key = YTCC_LEGACY_STYLIZE_KEY;
+    } catch (e) { /* storage is blocked; ytcc_readJson warns about it */ }
+    return ytcc_readJson(key, "YTCC: failed to parse stored author styles, resetting.") || {};
   }
 
   /**
-   * Writes all author marks. Call only through ytcc_mutateMarks.
-   * @param {YTCC_Marks} marks
+   * Writes all author styles. Call only through ytcc_mutateStylize.
+   * @param {YTCC_StylizeMap} styles
    * @returns {void}
    */
-  function ytcc_saveMarks(marks) {
-    ytcc_writeJson(YTCC_MARKS_KEY, marks, "author marks");
+  function ytcc_saveStylize(styles) {
+    ytcc_writeJson(YTCC_STYLIZE_KEY, styles, "author styles");
   }
 
   // ===== History Storage (localStorage) ======================
@@ -1049,9 +1062,9 @@
   // ===== Author Identity =====================================
   /**
    * Best-effort resolution of a channel link for the "Visit channel" item
-   * and a stable key to store marks against. YouTube's internal live-chat
+   * and a stable key to store styles against. YouTube's internal live-chat
    * markup isn't guaranteed to be stable, so this tries a few strategies
-   * and falls back gracefully (disabling "Visit channel" and keying marks
+   * and falls back gracefully (disabling "Visit channel" and keying styles
    * by name) rather than throwing. Links inside the message text
    * (`#message`) are ignored: anyone can type a link to any channel.
    * @param {Element} node A `yt-live-chat-text-message-renderer`.
@@ -1092,7 +1105,7 @@
   }
 
   /**
-   * The stable key marks and history are stored under.
+   * The stable key author styles and history are stored under.
    * @param {string} authorName Display name, used only when there is no channel info.
    * @param {YTCC_AuthorChannel|null} channelInfo From ytcc_getAuthorChannelInfo.
    * @returns {string} `id:<channelId>`, `handle:<@handle>` or `name:<lowercased name>`.
@@ -1485,11 +1498,11 @@
   }
 
   // ====================================================================
-  // 6. MARKS AND ROW APPEARANCE
+  // 6. STYLIZE AND ROW APPEARANCE
   // ====================================================================
 
   /**
-   * Registry so a mark change can be applied live to every currently
+   * Registry so a style change can be applied live to every currently
    * rendered message from that author, not just new ones.
    * @type {Map<string, Set<HTMLElement>>}
    */
@@ -1543,7 +1556,7 @@
   let ytcc_ownerBadgeMetrics = null;
 
   /**
-   * Records the real shape of a genuine owner badge for later marks.
+   * Records the real shape of a genuine owner badge for later use.
    * @param {Element|null} authorNameEl A `#author-name.owner` element.
    * @returns {void}
    */
@@ -1570,17 +1583,17 @@
   }
 
   /**
-   * Applies the author's saved mark to one message: resets the styles a
-   * mark can set, then layers on whatever fields the mark has.
+   * Applies the author's saved styles to one message: resets everything
+   * that can be stylized, then layers on whatever fields are set.
    * @param {HTMLElement} node A message renderer with `data-ytcc-author-key` set.
-   * @param {YTCC_Marks} [marks] The stored marks; loaded here when omitted. Bulk callers load them once and pass them in.
+   * @param {YTCC_StylizeMap} [styles] The stored author styles; loaded here when omitted. Bulk callers load them once and pass them in.
    * @returns {void}
    */
-  function ytcc_applyMarkToNode(node, marks = ytcc_loadMarks()) {
+  function ytcc_applyStylizeToNode(node, styles = ytcc_loadStylize()) {
     const key = node.dataset.ytccAuthorKey;
     if (!key) return;
 
-    const mark = marks[key];
+    const style = styles[key];
     const authorEl = node.querySelector("#author-name");
 
     // Reset to defaults first, then layer on whatever is set.
@@ -1594,52 +1607,52 @@
       authorEl.style.fontFamily = "";
     }
     node.style.backgroundColor = "";
-    node.classList.remove("ytcc-marked");
+    node.classList.remove("ytcc-stylized");
 
-    if (!mark) return;
+    if (!style) return;
 
-    if (mark.authorFont && authorEl) {
-      authorEl.style.fontFamily = mark.authorFont;
+    if (style.authorFont && authorEl) {
+      authorEl.style.fontFamily = style.authorFont;
     }
 
-    if (mark.authorColor && authorEl) {
-      authorEl.style.color = mark.authorColor;
+    if (style.authorColor && authorEl) {
+      authorEl.style.color = style.authorColor;
     }
 
-    if (mark.authorHighlight && authorEl) {
+    if (style.authorHighlight && authorEl) {
       const metrics = ytcc_getOwnerBadgeMetrics();
-      authorEl.style.backgroundColor = mark.authorHighlight;
+      authorEl.style.backgroundColor = style.authorHighlight;
       authorEl.style.borderRadius = metrics.borderRadius;
       authorEl.style.padding = metrics.padding;
       authorEl.style.fontWeight = metrics.fontWeight;
       authorEl.style.display = "inline-block";
     }
 
-    if (mark.chatHighlight) {
-      node.style.backgroundColor = mark.chatHighlight;
-      node.classList.add("ytcc-marked");
+    if (style.chatHighlight) {
+      node.style.backgroundColor = style.chatHighlight;
+      node.classList.add("ytcc-stylized");
     }
   }
 
   /**
-   * Re-applies marks to every rendered message from one author.
+   * Re-applies author styles to every rendered message from one author.
    * @param {string} key Author key.
    * @returns {void}
    */
   function ytcc_updateAllNodesForKey(key) {
     const nodes = ytcc_keyToNodes.get(key);
     if (!nodes) return;
-    const marks = ytcc_loadMarks();
-    nodes.forEach((node) => ytcc_applyMarkToNode(node, marks));
+    const styles = ytcc_loadStylize();
+    nodes.forEach((node) => ytcc_applyStylizeToNode(node, styles));
   }
 
   /**
-   * Re-applies marks to every rendered message (after an import).
+   * Re-applies author styles to every rendered message (after an import).
    * @returns {void}
    */
-  function ytcc_reapplyAllMarks() {
-    const marks = ytcc_loadMarks();
-    ytcc_keyToNodes.forEach((nodes) => nodes.forEach((node) => ytcc_applyMarkToNode(node, marks)));
+  function ytcc_reapplyAllStylize() {
+    const styles = ytcc_loadStylize();
+    ytcc_keyToNodes.forEach((nodes) => nodes.forEach((node) => ytcc_applyStylizeToNode(node, styles)));
   }
 
   /**
@@ -1690,7 +1703,7 @@
     const textNodes = [];
     let node;
     while ((node = walker.nextNode())) {
-      // Text already marked as a mention (by YouTube, or by an earlier
+      // Text already wrapped as a mention (by YouTube, or by an earlier
       // pass) stays as it is.
       if (!node.parentElement.closest("span.mention")) textNodes.push(node);
     }
@@ -1747,7 +1760,7 @@
   let ytcc_mentionRegexCache = { key: null, regex: null };
 
   /**
-   * The pattern that marks a mention: the "Match mention (regex)" setting,
+   * The pattern that finds a mention: the "Match mention (regex)" setting,
    * or - when that is empty or invalid - the viewer's own handle, escaped.
    * @returns {RegExp|null} Global, case-insensitive; null with neither a pattern nor a handle.
    */
@@ -1969,7 +1982,7 @@
 
   /**
    * Everything done once per chat message: alternate row, owner badge
-   * shape, author identity and key, marks, history, the per-message data
+   * shape, author identity and key, author styles, history, the per-message data
    * cache and the match rules. Anything that isn't a message is ignored.
    * @param {Node} node A node found in, or added to, the chat.
    * @returns {void}
@@ -1992,13 +2005,13 @@
 
       // If this is a genuine channel-owner message, capture the real
       // pill shape YouTube renders it with, so our "Author highlight"
-      // mark can mimic it exactly. Their resolved channel identity also
+      // can mimic it exactly. Their resolved channel identity also
       // doubles as a reliable source for History's "current channel".
       if (data.author.classList.contains("owner")) {
         ytcc_captureOwnerBadgeMetrics(data.author);
       }
 
-      // Resolve author identity (for "Visit channel" + persistent marks)
+      // Resolve author identity (for "Visit channel" + persistent styles)
       data.channelInfo = ytcc_getAuthorChannelInfo(node);
       data.authorKey = ytcc_getAuthorKey(data.authorName, data.channelInfo);
       if (data.author.classList.contains("owner")) {
@@ -2006,7 +2019,7 @@
       }
       node.dataset.ytccAuthorKey = data.authorKey;
       ytcc_registerNode(data.authorKey, node);
-      ytcc_applyMarkToNode(node);
+      ytcc_applyStylizeToNode(node);
       ytcc_recordHistory(data.authorKey);
 
       // The full "data" object is cached here (rather than closing over it
@@ -2691,7 +2704,7 @@
   }
 
   /**
-   * Opens the right-click menu for an author (Visit channel, Mark...,
+   * Opens the right-click menu for an author (Visit channel, Stylize...,
    * History...), kept inside the viewport.
    * @param {number} x Pointer x (viewport coordinates).
    * @param {number} y Pointer y (viewport coordinates).
@@ -2731,14 +2744,14 @@
     }
     listbox.appendChild(visitItem);
 
-    const markItem = document.createElement("tp-yt-paper-item");
-    markItem.className = "ytcc-context-menu-item";
-    markItem.innerText = "Mark\u2026";
-    markItem.addEventListener("click", () => {
+    const stylizeItem = document.createElement("tp-yt-paper-item");
+    stylizeItem.className = "ytcc-context-menu-item";
+    stylizeItem.innerText = "Stylize\u2026";
+    stylizeItem.addEventListener("click", () => {
       ytcc_closeContextMenu();
-      ytcc_openMarkDialog(authorName, key);
+      ytcc_openStylizeDialog(authorName, key);
     });
-    listbox.appendChild(markItem);
+    listbox.appendChild(stylizeItem);
 
     const historyItem = document.createElement("tp-yt-paper-item");
     historyItem.className = "ytcc-context-menu-item";
@@ -2804,7 +2817,7 @@
     return null;
   }
 
-  // ===== Dialogs (Mark / History / Settings) ================
+  // ===== Dialogs (Stylize / History / Settings) =============
 
   /**
    * The overlay of the open dialog, if any (only one at a time).
@@ -2824,7 +2837,7 @@
   }
 
   /**
-   * Closes the open dialog on Escape - except while the Mark dialog's font
+   * Closes the open dialog on Escape - except while the Stylize dialog's font
    * list is open, where the first Escape closes just that list.
    * @param {KeyboardEvent} e
    * @returns {void}
@@ -2864,7 +2877,7 @@
     return dialog;
   }
 
-  // ----- Mark dialog -----
+  // ----- Stylize dialog -----
   // Three independent color options, each with its own clear ("x") button:
   //   Author color      -> plain text color
   //   Author highlight  -> rounded chip background, same shape as the
@@ -2874,10 +2887,10 @@
   // since <input type="color"> alone has no alpha support.
 
   /**
-   * The color rows of the Mark dialog, in order.
-   * @type {YTCC_MarkField[]}
+   * The color rows of the Stylize dialog, in order.
+   * @type {YTCC_StylizeField[]}
    */
-  const YTCC_MARK_FIELDS = [
+  const YTCC_STYLIZE_FIELDS = [
     { field: "authorColor", label: "Author color", defaultValue: "#FFFFFFB3" },
     { field: "authorHighlight", label: "Author highlight", defaultValue: "#00000000" },
     { field: "chatHighlight", label: "Chat highlight", defaultValue: "#00000000" }
@@ -2893,29 +2906,29 @@
   ];
 
   /**
-   * Opens the Mark dialog for an author. Every change is saved and applied
+   * Opens the Stylize dialog for an author. Every change is saved and applied
    * to that author's rendered messages immediately; there is no Save button.
    * @param {string} authorName Display name, shown in the title.
-   * @param {string} key Author key the mark is stored under.
+   * @param {string} key Author key the styles are stored under.
    * @returns {void}
    */
-  function ytcc_openMarkDialog(authorName, key) {
+  function ytcc_openStylizeDialog(authorName, key) {
     ytcc_closeDialog();
 
-    const marks = ytcc_loadMarks();
-    const existing = marks[key] || {};
+    const styles = ytcc_loadStylize();
+    const existing = styles[key] || {};
 
-    const rowsHtml = YTCC_MARK_FIELDS.map(({ field, label, defaultValue }) => {
+    const rowsHtml = YTCC_STYLIZE_FIELDS.map(({ field, label, defaultValue }) => {
       const fallback = ytcc_splitHex8(defaultValue);
       const current = ytcc_splitHex8(existing[field], fallback.color, fallback.alpha);
       return `
       <div class="ytcc-color-row">
         <span>${ytcc_escapeHtml(label)}</span>
         <div class="ytcc-color-row-controls">
-          <input type="color" class="ytcc-mark-color" data-field="${field}"
+          <input type="color" class="ytcc-stylize-color" data-field="${field}"
                  data-default-color="${fallback.color}" data-default-alpha="${fallback.alpha}"
                  value="${current.color}">
-          <input type="range" class="ytcc-mark-alpha" data-field="${field}" min="0" max="255"
+          <input type="range" class="ytcc-stylize-alpha" data-field="${field}" min="0" max="255"
                  value="${current.alpha}" title="Opacity">
           <button type="button" class="ytcc-color-clear" data-field="${field}" aria-label="Clear ${ytcc_escapeHtml(label)}">\u2715</button>
         </div>
@@ -2923,9 +2936,9 @@
       `;
     }).join("");
 
-    const dialog = ytcc_createDialog("ytcc-mark-dialog", `
+    const dialog = ytcc_createDialog("ytcc-dialog ytcc-stylize-dialog", `
       <div class="ytcc-dialog-header">
-        <span class="ytcc-dialog-title">Mark ${ytcc_escapeHtml(authorName)}</span>
+        <span class="ytcc-dialog-title">Stylize ${ytcc_escapeHtml(authorName)}</span>
         <button type="button" class="ytcc-dialog-close" aria-label="Close">\u2715</button>
       </div>
       <div class="ytcc-dialog-body">
@@ -2933,7 +2946,7 @@
           <span>Author font</span>
           <div class="ytcc-font-row-controls">
             <div class="ytcc-font-combo">
-              <input type="text" class="ytcc-setting-text ytcc-mark-font" placeholder="Default"
+              <input type="text" class="ytcc-setting-text ytcc-stylize-font" placeholder="Default"
                      autocomplete="off" spellcheck="false">
               <div class="ytcc-font-options" hidden></div>
             </div>
@@ -2943,57 +2956,57 @@
         ${rowsHtml}
       </div>
       <div class="ytcc-dialog-footer">
-        <tp-yt-paper-button class="ytcc-unmark-btn">Clear all</tp-yt-paper-button>
+        <tp-yt-paper-button class="ytcc-stylize-clear-btn">Clear all</tp-yt-paper-button>
       </div>
     `);
 
     // No explicit "Save" button: every color/alpha change is persisted and
     // applied live immediately.
     function persistField(field, colorHex, alpha) {
-      ytcc_mutateMarks((marks) => {
-        const mark = marks[key] || {};
-        mark[field] = ytcc_combineHex8(colorHex, alpha);
-        marks[key] = mark;
+      ytcc_mutateStylize((styles) => {
+        const style = styles[key] || {};
+        style[field] = ytcc_combineHex8(colorHex, alpha);
+        styles[key] = style;
       }).then(() => ytcc_updateAllNodesForKey(key))
-          .catch((e) => console.warn("YTCC: failed to save mark.", e));
+          .catch((e) => console.warn("YTCC: failed to save author styles.", e));
     }
 
     function clearField(field, colorInput, alphaInput) {
-      ytcc_mutateMarks((marks) => {
-        const mark = marks[key];
-        if (mark) {
-          delete mark[field];
-          if (Object.keys(mark).length === 0) delete marks[key];
+      ytcc_mutateStylize((styles) => {
+        const style = styles[key];
+        if (style) {
+          delete style[field];
+          if (Object.keys(style).length === 0) delete styles[key];
         }
       }).then(() => {
         ytcc_updateAllNodesForKey(key);
         colorInput.value = colorInput.dataset.defaultColor;
         alphaInput.value = colorInput.dataset.defaultAlpha;
-      }).catch((e) => console.warn("YTCC: failed to clear mark.", e));
+      }).catch((e) => console.warn("YTCC: failed to clear author styles.", e));
     }
 
     // ----- Author font combobox -----
     // A free-text CSS font-family input plus a filtered suggestion list of
     // the generic families, each previewed in its own font. Set via .value
     // (not the HTML template) since font values commonly contain quotes.
-    const fontInput = dialog.querySelector(".ytcc-mark-font");
+    const fontInput = dialog.querySelector(".ytcc-stylize-font");
     const fontOptions = dialog.querySelector(".ytcc-font-options");
     fontInput.value = existing.authorFont || "";
 
     function persistFont(value) {
       const font = value.trim();
-      ytcc_mutateMarks((marks) => {
-        const mark = marks[key] || {};
+      ytcc_mutateStylize((styles) => {
+        const style = styles[key] || {};
         if (font) {
-          mark.authorFont = font;
-          marks[key] = mark;
+          style.authorFont = font;
+          styles[key] = style;
         } else {
-          delete mark.authorFont;
-          if (Object.keys(mark).length === 0) delete marks[key];
-          else marks[key] = mark;
+          delete style.authorFont;
+          if (Object.keys(style).length === 0) delete styles[key];
+          else styles[key] = style;
         }
       }).then(() => ytcc_updateAllNodesForKey(key))
-          .catch((e) => console.warn("YTCC: failed to save mark.", e));
+          .catch((e) => console.warn("YTCC: failed to save author styles.", e));
     }
 
     function renderFontOptions(filter) {
@@ -3035,8 +3048,8 @@
     });
 
     dialog.querySelectorAll(".ytcc-color-row").forEach((row) => {
-      const colorInput = row.querySelector(".ytcc-mark-color");
-      const alphaInput = row.querySelector(".ytcc-mark-alpha");
+      const colorInput = row.querySelector(".ytcc-stylize-color");
+      const alphaInput = row.querySelector(".ytcc-stylize-alpha");
       const field = colorInput.dataset.field;
 
       const onChange = () => persistField(field, colorInput.value, alphaInput.value);
@@ -3048,20 +3061,20 @@
       });
     });
 
-    dialog.querySelector(".ytcc-unmark-btn").addEventListener("click", () => {
-      ytcc_mutateMarks((marks) => {
-        delete marks[key];
+    dialog.querySelector(".ytcc-stylize-clear-btn").addEventListener("click", () => {
+      ytcc_mutateStylize((styles) => {
+        delete styles[key];
       }).then(() => {
         ytcc_updateAllNodesForKey(key);
         fontInput.value = "";
         fontOptions.hidden = true;
         dialog.querySelectorAll(".ytcc-color-row").forEach((row) => {
-          const colorInput = row.querySelector(".ytcc-mark-color");
-          const alphaInput = row.querySelector(".ytcc-mark-alpha");
+          const colorInput = row.querySelector(".ytcc-stylize-color");
+          const alphaInput = row.querySelector(".ytcc-stylize-alpha");
           colorInput.value = colorInput.dataset.defaultColor;
           alphaInput.value = colorInput.dataset.defaultAlpha;
         });
-      }).catch((e) => console.warn("YTCC: failed to clear marks.", e));
+      }).catch((e) => console.warn("YTCC: failed to clear author styles.", e));
     });
   }
 
@@ -3069,7 +3082,7 @@
   /**
    * Shows every {channel, last-seen time} entry recorded for this author,
    * newest first. "Clear History" wipes only this author's entries and
-   * stays open (matching the Mark dialog's "Clear all"), refreshing the
+   * stays open (matching the Stylize dialog's "Clear all"), refreshing the
    * table in place rather than closing.
    * @param {string} authorName Display name, shown in the title.
    * @param {string} key Author key the history is stored under.
@@ -3097,7 +3110,7 @@
         }).join("")
         : `<tr><td colspan="2" class="ytcc-history-empty">No history recorded yet.</td></tr>`;
 
-    const dialog = ytcc_createDialog("ytcc-mark-dialog ytcc-history-dialog", `
+    const dialog = ytcc_createDialog("ytcc-dialog ytcc-history-dialog", `
       <div class="ytcc-dialog-header">
         <span class="ytcc-dialog-title">${ytcc_escapeHtml(authorName)} History</span>
         <button type="button" class="ytcc-dialog-close" aria-label="Close">\u2715</button>
@@ -3140,7 +3153,7 @@
     const myHandle = ytcc_resolveCurrentUserHandle();
     const mentionPlaceholder = myHandle ? `Defaults to ${myHandle}` : "Defaults to your handle";
 
-    const dialog = ytcc_createDialog("ytcc-mark-dialog ytcc-settings-dialog", `
+    const dialog = ytcc_createDialog("ytcc-dialog ytcc-settings-dialog", `
       <div class="ytcc-dialog-header">
         <span class="ytcc-dialog-title">Chad Chat<span class="ytcc-dialog-version">v${ytcc_escapeHtml(YTCC_VERSION)}</span></span>
         <button type="button" class="ytcc-dialog-close" aria-label="Close">\u2715</button>
@@ -3253,31 +3266,32 @@
   }
 
   /**
-   * Downloads the settings file `{ marks, settings }`. History has its own file.
+   * Downloads the settings file `{ stylize, settings }`. History has its own file.
    * @returns {void}
    */
   function ytcc_exportSettings() {
     ytcc_downloadJson({
-      marks: ytcc_loadMarks(),
+      stylize: ytcc_loadStylize(),
       settings: ytcc_loadSettings()
     }, "chad-chat-settings");
   }
 
   /**
-   * Asks for a settings file and imports it: the marks replace the stored
-   * marks, and the settings replace the stored settings (anything the
-   * file lacks falls back to its default, and "Notify on mention" is
-   * forced off where notifications aren't supported).
+   * Asks for a settings file and imports it: the author styles replace the
+   * stored ones (files from before 1.1.0 call them "marks"), and the
+   * settings replace the stored settings (anything the file lacks falls
+   * back to its default, and "Notify on mention" is forced off where
+   * notifications aren't supported).
    * @param {HTMLElement} [dialogForRefresh] The open Settings dialog to bring up to date afterwards.
    * @returns {void}
    */
   function ytcc_importSettings(dialogForRefresh) {
     ytcc_pickJsonFile("settings", (parsed) => {
       const tasks = [];
+      const importedStylize = parsed.stylize || parsed.marks;
+      const hasStylize = !!importedStylize && typeof importedStylize === "object";
 
-      if (parsed.marks && typeof parsed.marks === "object") {
-        tasks.push(ytcc_mutateMarks(() => parsed.marks));
-      }
+      if (hasStylize) tasks.push(ytcc_mutateStylize(() => importedStylize));
 
       let mergedSettings = null;
       if (parsed.settings && typeof parsed.settings === "object") {
@@ -3290,9 +3304,7 @@
       }
 
       Promise.all(tasks).then(() => {
-        if (parsed.marks && typeof parsed.marks === "object") {
-          ytcc_reapplyAllMarks();
-        }
+        if (hasStylize) ytcc_reapplyAllStylize();
         if (mergedSettings && dialogForRefresh) {
           ytcc_refreshSettingsDialog(dialogForRefresh, mergedSettings);
         }
