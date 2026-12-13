@@ -14,7 +14,7 @@ A UserScript that enhances YouTube live chats like a Chad: style the people you 
 
 ## Install
 
-1. Install a UserScript manager, such as [Tampermonkey](https://www.tampermonkey.net/) (Chrome, Edge, Firefox, Opera, Safari) or [Userscripts](https://github.com/quoid/userscripts) (Safari).
+1. Install a UserScript manager, such as [Tampermonkey](https://www.tampermonkey.net/) (Chrome, Edge, Firefox, Opera) or [Userscripts](https://github.com/quoid/userscripts) (Safari).
 2. Open one of the scripts below, and your manager should offer to install it. If you aren't sure which to pick, use the first.
 3. Open or reload a YouTube live stream with chat.
 
