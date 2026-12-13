@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.1.1
+// @version         1.2.0
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -48,7 +48,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "1.1.1";
+  const YTCC_VERSION = "1.2.0";
 
   /** ----- Type definitions (documentation and editor checks only) ----- */
 
@@ -56,7 +56,8 @@
    * One author's saved styles; a field that isn't set keeps YouTube's look.
    * Every color is `#RRGGBBAA` (alpha included). The `author*` fields apply
    * to `#author-name` and the `chat*` fields to the message text
-   * (`#message`), except `chatHighlight`, which covers the whole row.
+   * (`#message`), except `chatHighlight` and the `chatMark*` fields, which
+   * belong to the whole row.
    * @typedef {Object} YTCC_Stylize
    * @property {string} [authorFont] CSS font-family value.
    * @property {number} [authorSize] Percentage of the normal text size (see YTCC_STYLIZE_SIZE).
@@ -68,6 +69,8 @@
    * @property {string} [chatStyle] Names from YTCC_TEXT_STYLES, separated by spaces.
    * @property {string} [chatColor] Text color.
    * @property {string} [chatHighlight] Background color of the whole message row.
+   * @property {string} [chatMark] Color of the bar on the left edge of the row; without one there is no bar.
+   * @property {number} [chatMarkSize] Width of that bar in pixels (see YTCC_MARK_SIZE).
    */
 
   /**
@@ -129,6 +132,17 @@
    * @property {string} label Text shown next to the controls.
    * @property {string} hint Tooltip saying what the row changes.
    * @property {string} [defaultValue] Colors only: `#RRGGBBAA` the controls show when the field is unset.
+   * @property {YTCC_SizeRange} [range] Sizes only: what the slider covers.
+   */
+
+  /**
+   * What a size slider covers. `normal` means "not set" and is never stored.
+   * @typedef {Object} YTCC_SizeRange
+   * @property {number} min
+   * @property {number} max
+   * @property {number} step
+   * @property {number} normal
+   * @property {string} unit Shown after the number, and its CSS unit.
    */
 
   /**
@@ -180,10 +194,6 @@
    */
   const YTCC_STYLESHEET = `
   :root {
-    --ytcc-mention-rgb: 244, 100, 52;
-    --ytcc-mention-color: rgba(var(--ytcc-mention-rgb), 1.0);
-    --ytcc-mention-bg-color: rgba(var(--ytcc-mention-rgb), 0.25);
-
     /* Dialog colors follow YouTube's own theme variables; the literal
        values are only fallbacks (light by default, dark under html[dark]). */
     --ytcc-text: var(--yt-spec-text-primary, #0f0f0f);
@@ -201,8 +211,7 @@
   }
 
   /* The "Alternate rows" setting toggles .ytcc-alt-rows on <html>. :where()
-     keeps these rules at their original specificity so .ytcc-me below
-     still overrides the alternate background. */
+     keeps these rules at the specificity they'd have without the setting. */
   :where(.ytcc-alt-rows) yt-live-chat-text-message-renderer {
     border-bottom: 1px solid #60606040;
   }
@@ -217,12 +226,6 @@
 
   :where(.ytcc-alt-rows) .ytcc-alt {
     background-color: #80808020;
-  }
-
-  .ytcc-me {
-    padding-left: 16px;
-    border-left: 8px solid var(--ytcc-mention-color);
-    background-color: var(--ytcc-mention-bg-color);
   }
 
   /* Mentions are wrapped in YouTube's own "mention" class (see
@@ -1185,8 +1188,8 @@
 
   // ===== Current User Identity =================================
   /**
-   * Who "I" am, for the "ytcc-me" row highlight and the default mention
-   * match. Resolved from the participant panel's own author-name element
+   * Who "I" am, for the default mention match. Resolved from the
+   * participant panel's own author-name element
    * (tp-yt-iron-pages#panel-pages span#author-name) rather than hardcoded,
    * so the script works for any viewer, not just the original author.
    * This element may not exist yet at document-end, so resolution is
@@ -1210,9 +1213,9 @@
   }
 
   /**
-   * Strips a leading "@" and normalizes case/whitespace, so the panel's
-   * handle text and a message's author-name text compare equal even if
-   * one includes the "@" and the other doesn't.
+   * Strips a leading "@" and normalizes case/whitespace, so handles from
+   * different sources compare equal even if one includes the "@" and the
+   * other doesn't.
    * @param {string|null|undefined} text
    * @returns {string}
    */
@@ -1661,19 +1664,32 @@
 
   /**
    * Range of the "Size" rows, in percent of the normal text size.
-   * `normal` means "not set" and is never stored.
-   * @type {{min: number, max: number, step: number, normal: number}}
+   * @type {YTCC_SizeRange}
    */
-  const YTCC_STYLIZE_SIZE = { min: 50, max: 200, step: 5, normal: 100 };
+  const YTCC_STYLIZE_SIZE = { min: 50, max: 200, step: 5, normal: 100, unit: "%" };
 
   /**
-   * A stored text size, checked: an imported file can hold anything.
-   * @param {any} value
-   * @returns {number} The percentage, or the normal size when it's unusable.
+   * Range of the "Mark size" row.
+   * @type {YTCC_SizeRange}
    */
-  function ytcc_readTextSize(value) {
+  const YTCC_MARK_SIZE = { min: 4, max: 16, step: 1, normal: 8, unit: "px" };
+
+  /**
+   * YouTube's own left padding of a message row, in pixels. The mark takes
+   * its width out of this, so the message doesn't move.
+   * @type {number}
+   */
+  const YTCC_ROW_PADDING = 24;
+
+  /**
+   * A stored size, checked: an imported file can hold anything.
+   * @param {any} value
+   * @param {YTCC_SizeRange} range
+   * @returns {number} The size, or the range's normal one when it's unusable.
+   */
+  function ytcc_readSize(value, range) {
     const size = Number(value);
-    return size >= YTCC_STYLIZE_SIZE.min && size <= YTCC_STYLIZE_SIZE.max ? size : YTCC_STYLIZE_SIZE.normal;
+    return size >= range.min && size <= range.max ? size : range.normal;
   }
 
   /**
@@ -1696,7 +1712,7 @@
    */
   function ytcc_applyTextStyle(el, style, prefix) {
     if (!el) return;
-    const size = ytcc_readTextSize(style[`${prefix}Size`]);
+    const size = ytcc_readSize(style[`${prefix}Size`], YTCC_STYLIZE_SIZE);
     const css = { fontWeight: [], fontStyle: [], textDecoration: [] };
     ytcc_readTextStyles(style[`${prefix}Style`]).forEach((name) => {
       css[YTCC_TEXT_STYLES[name].property].push(YTCC_TEXT_STYLES[name].value);
@@ -1740,6 +1756,11 @@
 
     node.style.backgroundColor = style.chatHighlight || "";
     node.classList.toggle("ytcc-stylized", !!style.chatHighlight);
+
+    const markSize = ytcc_readSize(style.chatMarkSize, YTCC_MARK_SIZE);
+    node.style.borderLeft = "";
+    if (style.chatMark) node.style.borderLeft = `${markSize}px solid ${style.chatMark}`;
+    node.style.paddingLeft = node.style.borderLeft ? `${YTCC_ROW_PADDING - markSize}px` : "";
   }
 
   /**
@@ -1778,23 +1799,18 @@
   // ====================================================================
 
   // ===== Chat Match ========================================
-  // Two rules (ytcc_matchRules) run over every message in ytcc_processNode:
+  // ytcc_processNode looks for mentions of the viewer in every message
+  // (see ytcc_highlightMentions):
   //
-  //   1) "Is this message mine?" - an exact (normalized) comparison with
-  //      the current viewer's own resolved handle. A match adds "ytcc-me"
-  //      to the whole message row.
-  //
-  //   2) "Does this message mention me?"
-  //        - It's driven by the "Match mention (regex)" setting, so any
-  //          viewer can supply their own misspelling patterns.
-  //        - When that setting is empty or invalid, it falls back to an
-  //          exact (escaped, non-pattern) match of the viewer's own
-  //          handle - the same thing YouTube's own native mention
-  //          highlight does.
-  //        - Each match is wrapped in <span class="mention style-scope
-  //          yt-live-chat-text-message-renderer">, YouTube's own native
-  //          class, so it inherits YouTube's default mention styling
-  //          with no ytcc-specific CSS - see ytcc_wrapMatchesInElement.
+  //   - It's driven by the "Match mention (regex)" setting, so any viewer
+  //     can supply their own misspelling patterns.
+  //   - When that setting is empty or invalid, it falls back to an exact
+  //     (escaped, non-pattern) match of the viewer's own handle - the same
+  //     thing YouTube's own native mention highlight does.
+  //   - Each match is wrapped in <span class="mention style-scope
+  //     yt-live-chat-text-message-renderer">, YouTube's own native class,
+  //     so it inherits YouTube's default mention styling with no
+  //     ytcc-specific CSS - see ytcc_wrapMatchesInElement.
 
   /**
    * Walks every text node under `root` and replaces each regex match with
@@ -2062,24 +2078,17 @@
   const ytcc_nodeDataMap = new WeakMap();
 
   /**
-   * Rules run over every message by ytcc_processNode, in order.
-   * @type {Array<(data: YTCC_MessageData) => void>}
+   * Gives every mention of the viewer in a message YouTube's mention style.
+   * @param {YTCC_MessageData} data
+   * @returns {void}
    */
-  const ytcc_matchRules = [
-    (data) => {
-      const myHandle = ytcc_resolveCurrentUserHandle();
-      if (myHandle && ytcc_normalizeHandle(data.authorName) === ytcc_normalizeHandle(myHandle)) {
-        data.node.classList.add("ytcc-me");
-      }
-    },
-    (data) => {
-      const regex = ytcc_getMentionRegex();
-      if (!regex || !data.message) return;
-      if (ytcc_wrapMatchesInElement(data.message, regex)) {
-        console.log(`YTCC: mention matched in message: ${data.message.innerText}`);
-      }
+  function ytcc_highlightMentions(data) {
+    const regex = ytcc_getMentionRegex();
+    if (!regex || !data.message) return;
+    if (ytcc_wrapMatchesInElement(data.message, regex)) {
+      console.log(`YTCC: mention matched in message: ${data.message.innerText}`);
     }
-  ];
+  }
 
   /**
    * How many messages have been processed so far; every other one gets
@@ -2091,7 +2100,7 @@
   /**
    * Everything done once per chat message: alternate row, owner badge
    * shape, author identity and key, author styles, history, the per-message data
-   * cache and the match rules. Anything that isn't a message is ignored.
+   * cache and mentions. Anything that isn't a message is ignored.
    * @param {Node} node A node found in, or added to, the chat.
    * @returns {void}
    */
@@ -2136,9 +2145,7 @@
       // node instead of every message wiring its own listeners.
       ytcc_nodeDataMap.set(node, data);
 
-      for (const rule of ytcc_matchRules) {
-        rule(data);
-      }
+      ytcc_highlightMentions(data);
     }
   }
 
@@ -3000,7 +3007,7 @@
       title: "Author",
       fields: [
         { field: "authorFont", type: "font", label: "Font", hint: "Font of the author name" },
-        { field: "authorSize", type: "size", label: "Size", hint: "Text size of the author name" },
+        { field: "authorSize", type: "size", label: "Size", hint: "Text size of the author name", range: YTCC_STYLIZE_SIZE },
         { field: "authorStyle", type: "style", label: "Style", hint: "Text style of the author name" },
         { field: "authorColor", type: "color", label: "Color", hint: "Text color of the author name", defaultValue: "#FFFFFFB3" },
         { field: "authorHighlight", type: "color", label: "Highlight", hint: "Background of the author name", defaultValue: "#00000000" }
@@ -3010,10 +3017,12 @@
       title: "Chat",
       fields: [
         { field: "chatFont", type: "font", label: "Font", hint: "Font of the message text" },
-        { field: "chatSize", type: "size", label: "Size", hint: "Text size of the message text" },
+        { field: "chatSize", type: "size", label: "Size", hint: "Text size of the message text", range: YTCC_STYLIZE_SIZE },
         { field: "chatStyle", type: "style", label: "Style", hint: "Text style of the message text" },
         { field: "chatColor", type: "color", label: "Color", hint: "Text color of the message text", defaultValue: "#FFFFFFFF" },
-        { field: "chatHighlight", type: "color", label: "Highlight", hint: "Background of the whole chat row", defaultValue: "#00000000" }
+        { field: "chatHighlight", type: "color", label: "Highlight", hint: "Background of the whole chat row", defaultValue: "#00000000" },
+        { field: "chatMark", type: "color", label: "Mark", hint: "Color of a bar on the left edge of the chat row", defaultValue: "#F46434FF" },
+        { field: "chatMarkSize", type: "size", label: "Mark size", hint: "Width of the mark; choose a mark color to show it", range: YTCC_MARK_SIZE }
       ]
     }
   ];
@@ -3030,7 +3039,7 @@
   /**
    * The controls' markup for one row, by field type. `name` is the full
    * row name for screen readers (e.g. "Chat font"), already escaped.
-   * @type {Object<string, (name: string) => string>}
+   * @type {Object<string, (name: string, field: YTCC_StylizeField) => string>}
    */
   const YTCC_STYLIZE_HTML = {
     font: (name) => `
@@ -3039,9 +3048,9 @@
                    autocomplete="off" spellcheck="false" aria-label="${name}">
             <div class="ytcc-font-options" hidden></div>
           </div>`,
-    size: (name) => `
-          <input type="range" class="ytcc-stylize-size" min="${YTCC_STYLIZE_SIZE.min}" max="${YTCC_STYLIZE_SIZE.max}"
-                 step="${YTCC_STYLIZE_SIZE.step}" aria-label="${name}">
+    size: (name, { range }) => `
+          <input type="range" class="ytcc-stylize-size" min="${range.min}" max="${range.max}"
+                 step="${range.step}" aria-label="${name}">
           <span class="ytcc-stylize-size-value"></span>`,
     style: (name) => Object.entries(YTCC_TEXT_STYLES).map(([style, { button, property, value }]) => `
           <button type="button" class="ytcc-stylize-toggle" data-style="${style}" aria-pressed="false"
@@ -3105,26 +3114,27 @@
   }
 
   /**
-   * Wires a "Size" row: a slider with its percentage next to it.
+   * Wires a size row: a slider with its value next to it.
    * @param {HTMLElement} row
    * @param {(value: any) => void} save Saves the row's value; an empty one unsets it.
+   * @param {YTCC_StylizeField} field
    * @returns {YTCC_StylizeControl}
    */
-  function ytcc_wireSizeRow(row, save) {
+  function ytcc_wireSizeRow(row, save, { range }) {
     const input = /** @type {HTMLInputElement} */ (row.querySelector(".ytcc-stylize-size"));
     const readout = row.querySelector(".ytcc-stylize-size-value");
 
     input.addEventListener("input", () => {
       const size = Number(input.value);
-      readout.textContent = `${size}%`;
-      save(size === YTCC_STYLIZE_SIZE.normal ? undefined : size);
+      readout.textContent = `${size}${range.unit}`;
+      save(size === range.normal ? undefined : size);
     });
 
     return {
       show(value) {
-        const size = ytcc_readTextSize(value);
+        const size = ytcc_readSize(value, range);
         input.value = String(size);
-        readout.textContent = `${size}%`;
+        readout.textContent = `${size}${range.unit}`;
       }
     };
   }
@@ -3156,10 +3166,10 @@
    * Wires a color row: the color swatch and its opacity slider.
    * @param {HTMLElement} row
    * @param {(value: any) => void} save Saves the row's value; an empty one unsets it.
-   * @param {string} defaultValue `#RRGGBBAA` to show when the field is unset.
+   * @param {YTCC_StylizeField} field
    * @returns {YTCC_StylizeControl}
    */
-  function ytcc_wireColorRow(row, save, defaultValue) {
+  function ytcc_wireColorRow(row, save, { defaultValue }) {
     const colorInput = /** @type {HTMLInputElement} */ (row.querySelector(".ytcc-stylize-color"));
     const alphaInput = /** @type {HTMLInputElement} */ (row.querySelector(".ytcc-stylize-alpha"));
 
@@ -3179,7 +3189,7 @@
 
   /**
    * The function that wires a row's controls, by field type.
-   * @type {Object<string, (row: HTMLElement, save: (value: any) => void, defaultValue?: string) => YTCC_StylizeControl>}
+   * @type {Object<string, (row: HTMLElement, save: (value: any) => void, field: YTCC_StylizeField) => YTCC_StylizeControl>}
    */
   const YTCC_STYLIZE_WIRING = {
     font: ytcc_wireFontRow,
@@ -3203,12 +3213,13 @@
     const sectionsHtml = YTCC_STYLIZE_SECTIONS.map(({ title, fields }) => `
         <div class="ytcc-stylize-section" role="group" aria-label="${ytcc_escapeHtml(title)}">
           <div class="ytcc-stylize-heading">${ytcc_escapeHtml(title)}</div>
-          ${fields.map(({ field, type, label, hint }) => {
+          ${fields.map((row) => {
+            const { field, type, label, hint } = row;
             const name = ytcc_escapeHtml(`${title} ${label.toLowerCase()}`);
             return `
           <div class="ytcc-stylize-row" data-field="${field}" title="${ytcc_escapeHtml(hint)}">
             <span>${ytcc_escapeHtml(label)}</span>
-            <div class="ytcc-stylize-row-controls">${YTCC_STYLIZE_HTML[type](name)}
+            <div class="ytcc-stylize-row-controls">${YTCC_STYLIZE_HTML[type](name, row)}
               <button type="button" class="ytcc-stylize-clear" aria-label="Clear ${name}">✕</button>
             </div>
           </div>`;
@@ -3247,9 +3258,10 @@
 
     /** @type {YTCC_StylizeControl[]} */
     const controls = [];
-    YTCC_STYLIZE_SECTIONS.forEach(({ fields }) => fields.forEach(({ field, type, defaultValue }) => {
+    YTCC_STYLIZE_SECTIONS.forEach(({ fields }) => fields.forEach((rowInfo) => {
+      const { field, type } = rowInfo;
       const row = /** @type {HTMLElement} */ (dialog.querySelector(`.ytcc-stylize-row[data-field="${field}"]`));
-      const control = YTCC_STYLIZE_WIRING[type](row, (value) => saveField(field, value), defaultValue);
+      const control = YTCC_STYLIZE_WIRING[type](row, (value) => saveField(field, value), rowInfo);
       control.show(existing[field]);
       row.querySelector(".ytcc-stylize-clear").addEventListener("click", () => {
         control.show(undefined);

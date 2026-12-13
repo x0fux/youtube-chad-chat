@@ -52,6 +52,10 @@ Make the people you care about stand out. Right-click a name and choose **Styliz
 | **Style** | Bold, italic, underline and strikethrough, in any combination | Same |
 | **Color** | Text color, with opacity | Same |
 | **Highlight** | A rounded chip behind the name, like the one YouTube gives the channel owner | A background behind the whole row |
+| **Mark** | – | A colored bar on the left edge of the row, with opacity |
+| **Mark size** | – | Width of the mark, 4px to 16px. It shows once you pick a **Mark** color |
+
+This works on your own name too, if you want your own messages to stand out.
 
 Changes are saved and shown as you make them. The ✕ next to an option clears just that option, and **Clear all** puts everything back to YouTube's look.
 
@@ -66,7 +70,7 @@ Right-click a name in chat to open a menu with:
 ### Mentions
 
 - **Click-to-mention:** click a name to insert `@name` where your cursor is in the chat box.
-- **Highlighting:** mentions of you get YouTube's own mention style, and your own messages get a colored background and left border.
+- **Highlighting:** mentions of you get YouTube's own mention style.
 - **Custom matching:** people misspell names. Enter a [regular expression](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions) under **Match mention (regex)** to choose what counts as a mention of you. For example, `@?ch[ao]d+` matches "chad", "@Chadd" and "chod". Case doesn't matter. If it's empty or invalid, your own handle is used.
 - **Notifications:** turn on **Notify on mention** to get a desktop notification when a new message mentions you while you're in another tab or app. Click it to jump to the message. Your browser will ask for permission the first time.
 

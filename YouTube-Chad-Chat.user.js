@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.1.1
+// @version         1.2.0
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -41,7 +41,7 @@
     }
   }
 
-  const YTCC_VERSION = "1.1.1";
+  const YTCC_VERSION = "1.2.0";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -51,10 +51,6 @@
 
   const YTCC_STYLESHEET = `
   :root {
-    --ytcc-mention-rgb: 244, 100, 52;
-    --ytcc-mention-color: rgba(var(--ytcc-mention-rgb), 1.0);
-    --ytcc-mention-bg-color: rgba(var(--ytcc-mention-rgb), 0.25);
-
     /* Dialog colors follow YouTube's own theme variables; the literal
        values are only fallbacks (light by default, dark under html[dark]). */
     --ytcc-text: var(--yt-spec-text-primary, #0f0f0f);
@@ -72,8 +68,7 @@
   }
 
   /* The "Alternate rows" setting toggles .ytcc-alt-rows on <html>. :where()
-     keeps these rules at their original specificity so .ytcc-me below
-     still overrides the alternate background. */
+     keeps these rules at the specificity they'd have without the setting. */
   :where(.ytcc-alt-rows) yt-live-chat-text-message-renderer {
     border-bottom: 1px solid #60606040;
   }
@@ -88,12 +83,6 @@
 
   :where(.ytcc-alt-rows) .ytcc-alt {
     background-color: #80808020;
-  }
-
-  .ytcc-me {
-    padding-left: 16px;
-    border-left: 8px solid var(--ytcc-mention-color);
-    background-color: var(--ytcc-mention-bg-color);
   }
 
   /* Mentions are wrapped in YouTube's own "mention" class (see
@@ -1118,11 +1107,15 @@
     strikethrough: { button: "S", property: "textDecoration", value: "line-through" }
   };
 
-  const YTCC_STYLIZE_SIZE = { min: 50, max: 200, step: 5, normal: 100 };
+  const YTCC_STYLIZE_SIZE = { min: 50, max: 200, step: 5, normal: 100, unit: "%" };
 
-  function ytcc_readTextSize(value) {
+  const YTCC_MARK_SIZE = { min: 4, max: 16, step: 1, normal: 8, unit: "px" };
+
+  const YTCC_ROW_PADDING = 24;
+
+  function ytcc_readSize(value, range) {
     const size = Number(value);
-    return size >= YTCC_STYLIZE_SIZE.min && size <= YTCC_STYLIZE_SIZE.max ? size : YTCC_STYLIZE_SIZE.normal;
+    return size >= range.min && size <= range.max ? size : range.normal;
   }
 
   function ytcc_readTextStyles(value) {
@@ -1132,7 +1125,7 @@
 
   function ytcc_applyTextStyle(el, style, prefix) {
     if (!el) return;
-    const size = ytcc_readTextSize(style[`${prefix}Size`]);
+    const size = ytcc_readSize(style[`${prefix}Size`], YTCC_STYLIZE_SIZE);
     const css = { fontWeight: [], fontStyle: [], textDecoration: [] };
     ytcc_readTextStyles(style[`${prefix}Style`]).forEach((name) => {
       css[YTCC_TEXT_STYLES[name].property].push(YTCC_TEXT_STYLES[name].value);
@@ -1169,6 +1162,11 @@
 
     node.style.backgroundColor = style.chatHighlight || "";
     node.classList.toggle("ytcc-stylized", !!style.chatHighlight);
+
+    const markSize = ytcc_readSize(style.chatMarkSize, YTCC_MARK_SIZE);
+    node.style.borderLeft = "";
+    if (style.chatMark) node.style.borderLeft = `${markSize}px solid ${style.chatMark}`;
+    node.style.paddingLeft = node.style.borderLeft ? `${YTCC_ROW_PADDING - markSize}px` : "";
   }
 
   function ytcc_updateAllNodesForKey(key) {
@@ -1192,23 +1190,18 @@
   // ====================================================================
 
   // ===== Chat Match ========================================
-  // Two rules (ytcc_matchRules) run over every message in ytcc_processNode:
+  // ytcc_processNode looks for mentions of the viewer in every message
+  // (see ytcc_highlightMentions):
   //
-  //   1) "Is this message mine?" - an exact (normalized) comparison with
-  //      the current viewer's own resolved handle. A match adds "ytcc-me"
-  //      to the whole message row.
-  //
-  //   2) "Does this message mention me?"
-  //        - It's driven by the "Match mention (regex)" setting, so any
-  //          viewer can supply their own misspelling patterns.
-  //        - When that setting is empty or invalid, it falls back to an
-  //          exact (escaped, non-pattern) match of the viewer's own
-  //          handle - the same thing YouTube's own native mention
-  //          highlight does.
-  //        - Each match is wrapped in <span class="mention style-scope
-  //          yt-live-chat-text-message-renderer">, YouTube's own native
-  //          class, so it inherits YouTube's default mention styling
-  //          with no ytcc-specific CSS - see ytcc_wrapMatchesInElement.
+  //   - It's driven by the "Match mention (regex)" setting, so any viewer
+  //     can supply their own misspelling patterns.
+  //   - When that setting is empty or invalid, it falls back to an exact
+  //     (escaped, non-pattern) match of the viewer's own handle - the same
+  //     thing YouTube's own native mention highlight does.
+  //   - Each match is wrapped in <span class="mention style-scope
+  //     yt-live-chat-text-message-renderer">, YouTube's own native class,
+  //     so it inherits YouTube's default mention styling with no
+  //     ytcc-specific CSS - see ytcc_wrapMatchesInElement.
 
   function ytcc_wrapMatchesInElement(root, regex) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
@@ -1402,21 +1395,13 @@
 
   const ytcc_nodeDataMap = new WeakMap();
 
-  const ytcc_matchRules = [
-    (data) => {
-      const myHandle = ytcc_resolveCurrentUserHandle();
-      if (myHandle && ytcc_normalizeHandle(data.authorName) === ytcc_normalizeHandle(myHandle)) {
-        data.node.classList.add("ytcc-me");
-      }
-    },
-    (data) => {
-      const regex = ytcc_getMentionRegex();
-      if (!regex || !data.message) return;
-      if (ytcc_wrapMatchesInElement(data.message, regex)) {
-        console.log(`YTCC: mention matched in message: ${data.message.innerText}`);
-      }
+  function ytcc_highlightMentions(data) {
+    const regex = ytcc_getMentionRegex();
+    if (!regex || !data.message) return;
+    if (ytcc_wrapMatchesInElement(data.message, regex)) {
+      console.log(`YTCC: mention matched in message: ${data.message.innerText}`);
     }
-  ];
+  }
 
   let ytcc_chatIndex = 0;
 
@@ -1461,9 +1446,7 @@
       // node instead of every message wiring its own listeners.
       ytcc_nodeDataMap.set(node, data);
 
-      for (const rule of ytcc_matchRules) {
-        rule(data);
-      }
+      ytcc_highlightMentions(data);
     }
   }
 
@@ -2054,7 +2037,7 @@
       title: "Author",
       fields: [
         { field: "authorFont", type: "font", label: "Font", hint: "Font of the author name" },
-        { field: "authorSize", type: "size", label: "Size", hint: "Text size of the author name" },
+        { field: "authorSize", type: "size", label: "Size", hint: "Text size of the author name", range: YTCC_STYLIZE_SIZE },
         { field: "authorStyle", type: "style", label: "Style", hint: "Text style of the author name" },
         { field: "authorColor", type: "color", label: "Color", hint: "Text color of the author name", defaultValue: "#FFFFFFB3" },
         { field: "authorHighlight", type: "color", label: "Highlight", hint: "Background of the author name", defaultValue: "#00000000" }
@@ -2064,10 +2047,12 @@
       title: "Chat",
       fields: [
         { field: "chatFont", type: "font", label: "Font", hint: "Font of the message text" },
-        { field: "chatSize", type: "size", label: "Size", hint: "Text size of the message text" },
+        { field: "chatSize", type: "size", label: "Size", hint: "Text size of the message text", range: YTCC_STYLIZE_SIZE },
         { field: "chatStyle", type: "style", label: "Style", hint: "Text style of the message text" },
         { field: "chatColor", type: "color", label: "Color", hint: "Text color of the message text", defaultValue: "#FFFFFFFF" },
-        { field: "chatHighlight", type: "color", label: "Highlight", hint: "Background of the whole chat row", defaultValue: "#00000000" }
+        { field: "chatHighlight", type: "color", label: "Highlight", hint: "Background of the whole chat row", defaultValue: "#00000000" },
+        { field: "chatMark", type: "color", label: "Mark", hint: "Color of a bar on the left edge of the chat row", defaultValue: "#F46434FF" },
+        { field: "chatMarkSize", type: "size", label: "Mark size", hint: "Width of the mark; choose a mark color to show it", range: YTCC_MARK_SIZE }
       ]
     }
   ];
@@ -2084,9 +2069,9 @@
                    autocomplete="off" spellcheck="false" aria-label="${name}">
             <div class="ytcc-font-options" hidden></div>
           </div>`,
-    size: (name) => `
-          <input type="range" class="ytcc-stylize-size" min="${YTCC_STYLIZE_SIZE.min}" max="${YTCC_STYLIZE_SIZE.max}"
-                 step="${YTCC_STYLIZE_SIZE.step}" aria-label="${name}">
+    size: (name, { range }) => `
+          <input type="range" class="ytcc-stylize-size" min="${range.min}" max="${range.max}"
+                 step="${range.step}" aria-label="${name}">
           <span class="ytcc-stylize-size-value"></span>`,
     style: (name) => Object.entries(YTCC_TEXT_STYLES).map(([style, { button, property, value }]) => `
           <button type="button" class="ytcc-stylize-toggle" data-style="${style}" aria-pressed="false"
@@ -2142,21 +2127,21 @@
     };
   }
 
-  function ytcc_wireSizeRow(row, save) {
+  function ytcc_wireSizeRow(row, save, { range }) {
     const input = (row.querySelector(".ytcc-stylize-size"));
     const readout = row.querySelector(".ytcc-stylize-size-value");
 
     input.addEventListener("input", () => {
       const size = Number(input.value);
-      readout.textContent = `${size}%`;
-      save(size === YTCC_STYLIZE_SIZE.normal ? undefined : size);
+      readout.textContent = `${size}${range.unit}`;
+      save(size === range.normal ? undefined : size);
     });
 
     return {
       show(value) {
-        const size = ytcc_readTextSize(value);
+        const size = ytcc_readSize(value, range);
         input.value = String(size);
-        readout.textContent = `${size}%`;
+        readout.textContent = `${size}${range.unit}`;
       }
     };
   }
@@ -2178,7 +2163,7 @@
     };
   }
 
-  function ytcc_wireColorRow(row, save, defaultValue) {
+  function ytcc_wireColorRow(row, save, { defaultValue }) {
     const colorInput = (row.querySelector(".ytcc-stylize-color"));
     const alphaInput = (row.querySelector(".ytcc-stylize-alpha"));
 
@@ -2211,12 +2196,13 @@
     const sectionsHtml = YTCC_STYLIZE_SECTIONS.map(({ title, fields }) => `
         <div class="ytcc-stylize-section" role="group" aria-label="${ytcc_escapeHtml(title)}">
           <div class="ytcc-stylize-heading">${ytcc_escapeHtml(title)}</div>
-          ${fields.map(({ field, type, label, hint }) => {
+          ${fields.map((row) => {
+            const { field, type, label, hint } = row;
             const name = ytcc_escapeHtml(`${title} ${label.toLowerCase()}`);
             return `
           <div class="ytcc-stylize-row" data-field="${field}" title="${ytcc_escapeHtml(hint)}">
             <span>${ytcc_escapeHtml(label)}</span>
-            <div class="ytcc-stylize-row-controls">${YTCC_STYLIZE_HTML[type](name)}
+            <div class="ytcc-stylize-row-controls">${YTCC_STYLIZE_HTML[type](name, row)}
               <button type="button" class="ytcc-stylize-clear" aria-label="Clear ${name}">✕</button>
             </div>
           </div>`;
@@ -2247,9 +2233,10 @@
     }
 
     const controls = [];
-    YTCC_STYLIZE_SECTIONS.forEach(({ fields }) => fields.forEach(({ field, type, defaultValue }) => {
+    YTCC_STYLIZE_SECTIONS.forEach(({ fields }) => fields.forEach((rowInfo) => {
+      const { field, type } = rowInfo;
       const row = (dialog.querySelector(`.ytcc-stylize-row[data-field="${field}"]`));
-      const control = YTCC_STYLIZE_WIRING[type](row, (value) => saveField(field, value), defaultValue);
+      const control = YTCC_STYLIZE_WIRING[type](row, (value) => saveField(field, value), rowInfo);
       control.show(existing[field]);
       row.querySelector(".ytcc-stylize-clear").addEventListener("click", () => {
         control.show(undefined);
