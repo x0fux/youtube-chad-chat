@@ -53,11 +53,20 @@
   // ----- Type definitions (documentation and editor checks only) -----
 
   /**
-   * One author's saved styles. Every color is `#RRGGBBAA` (alpha included).
+   * One author's saved styles; a field that isn't set keeps YouTube's look.
+   * Every color is `#RRGGBBAA` (alpha included). The `author*` fields apply
+   * to `#author-name` and the `chat*` fields to the message text
+   * (`#message`), except `chatHighlight`, which covers the whole row.
    * @typedef {Object} YTCC_Stylize
-   * @property {string} [authorFont] CSS font-family value for `#author-name`.
-   * @property {string} [authorColor] Plain text color of `#author-name`.
-   * @property {string} [authorHighlight] Rounded "chip" background on `#author-name`, shaped like YouTube's `#author-name.owner`.
+   * @property {string} [authorFont] CSS font-family value.
+   * @property {number} [authorSize] Percentage of the normal text size (see YTCC_STYLIZE_SIZE).
+   * @property {string} [authorStyle] Names from YTCC_TEXT_STYLES, separated by spaces.
+   * @property {string} [authorColor] Text color.
+   * @property {string} [authorHighlight] Rounded "chip" background on the name, shaped like YouTube's `#author-name.owner`.
+   * @property {string} [chatFont] CSS font-family value.
+   * @property {number} [chatSize] Percentage of the normal text size.
+   * @property {string} [chatStyle] Names from YTCC_TEXT_STYLES, separated by spaces.
+   * @property {string} [chatColor] Text color.
    * @property {string} [chatHighlight] Background color of the whole message row.
    */
 
@@ -116,8 +125,23 @@
    * One row of the Stylize dialog.
    * @typedef {Object} YTCC_StylizeField
    * @property {string} field Key in YTCC_Stylize.
+   * @property {"font"|"size"|"style"|"color"} type Which controls the row shows.
    * @property {string} label Text shown next to the controls.
-   * @property {string} defaultValue `#RRGGBBAA` the controls show when the field is unset.
+   * @property {string} hint Tooltip saying what the row changes.
+   * @property {string} [defaultValue] Colors only: `#RRGGBBAA` the controls show when the field is unset.
+   */
+
+  /**
+   * A titled group of rows in the Stylize dialog.
+   * @typedef {Object} YTCC_StylizeSection
+   * @property {string} title Section heading.
+   * @property {YTCC_StylizeField[]} fields Its rows, in order.
+   */
+
+  /**
+   * The working controls of one Stylize dialog row.
+   * @typedef {Object} YTCC_StylizeControl
+   * @property {(value: any) => void} show Makes the controls show a stored value, or their default for undefined.
    */
 
   /**
@@ -328,7 +352,7 @@
     margin-left: 6px;
   }
 
-  .ytcc-dialog-close, .ytcc-color-clear {
+  .ytcc-dialog-close, .ytcc-stylize-clear {
     background: none;
     border: none;
     color: var(--ytcc-text-secondary);
@@ -343,7 +367,7 @@
     font-size: 16px;
   }
 
-  .ytcc-dialog-close:hover, .ytcc-color-clear:hover {
+  .ytcc-dialog-close:hover, .ytcc-stylize-clear:hover {
     color: var(--ytcc-text);
   }
 
@@ -352,35 +376,6 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-  }
-
-  .ytcc-color-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 13px;
-    gap: 12px;
-  }
-
-  .ytcc-color-row-controls {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .ytcc-color-row input[type="color"] {
-    width: 32px;
-    height: 28px;
-    border: none;
-    background: none;
-    cursor: pointer;
-    padding: 0;
-    flex: 0 0 auto;
-  }
-
-  .ytcc-color-row input[type="range"] {
-    width: 70px;
-    cursor: pointer;
   }
 
   .ytcc-dialog-footer {
@@ -443,8 +438,36 @@
     border-color: #909090;
   }
 
-  /* ----- Stylize dialog: Author font combobox ----- */
-  .ytcc-font-row {
+  /* ----- Stylize dialog ----- */
+  /* Its body scrolls when the chat window is too short for both sections. */
+  .ytcc-stylize-dialog {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 16px);
+  }
+
+  .ytcc-stylize-dialog .ytcc-dialog-body {
+    overflow-y: auto;
+  }
+
+  .ytcc-stylize-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ytcc-stylize-section + .ytcc-stylize-section {
+    border-top: 1px solid var(--ytcc-border);
+    padding-top: 14px;
+  }
+
+  .ytcc-stylize-heading {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ytcc-text-secondary);
+  }
+
+  .ytcc-stylize-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -452,10 +475,49 @@
     gap: 12px;
   }
 
-  .ytcc-font-row-controls {
+  .ytcc-stylize-row-controls {
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .ytcc-stylize-row input[type="color"] {
+    width: 32px;
+    height: 28px;
+    border: none;
+    background: none;
+    cursor: pointer;
+    padding: 0;
+    flex: 0 0 auto;
+  }
+
+  .ytcc-stylize-row input[type="range"] {
+    width: 70px;
+    cursor: pointer;
+  }
+
+  .ytcc-stylize-size-value {
+    min-width: 36px;
+    text-align: right;
+    color: var(--ytcc-text-secondary);
+  }
+
+  .ytcc-stylize-toggle {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--ytcc-border);
+    border-radius: 4px;
+    background: none;
+    color: var(--ytcc-text);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .ytcc-stylize-toggle[aria-pressed="true"] {
+    background: var(--ytcc-text);
+    color: var(--ytcc-input-bg);
   }
 
   .ytcc-font-combo {
@@ -1583,6 +1645,70 @@
   }
 
   /**
+   * The text styles the "Style" rows can switch on, each with its button
+   * text and the CSS it sets. Underline and strikethrough share one CSS
+   * property, so ytcc_applyTextStyle joins their values.
+   * @type {Object<string, {button: string, property: "fontWeight"|"fontStyle"|"textDecoration", value: string}>}
+   */
+  const YTCC_TEXT_STYLES = {
+    bold: { button: "B", property: "fontWeight", value: "bold" },
+    italic: { button: "I", property: "fontStyle", value: "italic" },
+    underline: { button: "U", property: "textDecoration", value: "underline" },
+    strikethrough: { button: "S", property: "textDecoration", value: "line-through" }
+  };
+
+  /**
+   * Range of the "Size" rows, in percent of the normal text size.
+   * `normal` means "not set" and is never stored.
+   * @type {{min: number, max: number, step: number, normal: number}}
+   */
+  const YTCC_STYLIZE_SIZE = { min: 50, max: 200, step: 5, normal: 100 };
+
+  /**
+   * A stored text size, checked: an imported file can hold anything.
+   * @param {any} value
+   * @returns {number} The percentage, or the normal size when it's unusable.
+   */
+  function ytcc_readTextSize(value) {
+    const size = Number(value);
+    return size >= YTCC_STYLIZE_SIZE.min && size <= YTCC_STYLIZE_SIZE.max ? size : YTCC_STYLIZE_SIZE.normal;
+  }
+
+  /**
+   * The known names in a stored text style.
+   * @param {any} value Names separated by spaces; may be missing.
+   * @returns {string[]} Keys of YTCC_TEXT_STYLES, in that order.
+   */
+  function ytcc_readTextStyles(value) {
+    const names = String(value || "").split(" ");
+    return Object.keys(YTCC_TEXT_STYLES).filter((name) => names.includes(name));
+  }
+
+  /**
+   * Sets the font, size, text styles and color of one element, resetting
+   * whichever of them aren't set.
+   * @param {HTMLElement|null} el The author name or the message text; nothing happens without one.
+   * @param {YTCC_Stylize} style The author's saved styles.
+   * @param {"author"|"chat"} prefix Which fields to use.
+   * @returns {void}
+   */
+  function ytcc_applyTextStyle(el, style, prefix) {
+    if (!el) return;
+    const size = ytcc_readTextSize(style[`${prefix}Size`]);
+    const css = { fontWeight: [], fontStyle: [], textDecoration: [] };
+    ytcc_readTextStyles(style[`${prefix}Style`]).forEach((name) => {
+      css[YTCC_TEXT_STYLES[name].property].push(YTCC_TEXT_STYLES[name].value);
+    });
+
+    el.style.fontFamily = style[`${prefix}Font`] || "";
+    el.style.fontSize = size === YTCC_STYLIZE_SIZE.normal ? "" : `${size}%`;
+    el.style.fontWeight = css.fontWeight.join(" ");
+    el.style.fontStyle = css.fontStyle.join(" ");
+    el.style.textDecoration = css.textDecoration.join(" ");
+    el.style.color = style[`${prefix}Color`] || "";
+  }
+
+  /**
    * Applies the author's saved styles to one message: resets everything
    * that can be stylized, then layers on whatever fields are set.
    * @param {HTMLElement} node A message renderer with `data-ytcc-author-key` set.
@@ -1593,45 +1719,25 @@
     const key = node.dataset.ytccAuthorKey;
     if (!key) return;
 
-    const style = styles[key];
-    const authorEl = node.querySelector("#author-name");
+    const style = styles[key] || {};
+    const authorEl = /** @type {HTMLElement|null} */ (node.querySelector("#author-name"));
+    const messageEl = /** @type {HTMLElement|null} */ (node.querySelector("#message"));
 
-    // Reset to defaults first, then layer on whatever is set.
+    ytcc_applyTextStyle(authorEl, style, "author");
+    ytcc_applyTextStyle(messageEl, style, "chat");
+
     if (authorEl) {
-      authorEl.style.color = "";
-      authorEl.style.backgroundColor = "";
-      authorEl.style.borderRadius = "";
-      authorEl.style.padding = "";
-      authorEl.style.display = "";
-      authorEl.style.fontWeight = "";
-      authorEl.style.fontFamily = "";
-    }
-    node.style.backgroundColor = "";
-    node.classList.remove("ytcc-stylized");
-
-    if (!style) return;
-
-    if (style.authorFont && authorEl) {
-      authorEl.style.fontFamily = style.authorFont;
+      const metrics = style.authorHighlight ? ytcc_getOwnerBadgeMetrics() : null;
+      authorEl.style.backgroundColor = metrics ? style.authorHighlight : "";
+      authorEl.style.borderRadius = metrics ? metrics.borderRadius : "";
+      authorEl.style.padding = metrics ? metrics.padding : "";
+      authorEl.style.display = metrics ? "inline-block" : "";
+      // A bold name stays bold inside the chip.
+      if (metrics && !authorEl.style.fontWeight) authorEl.style.fontWeight = metrics.fontWeight;
     }
 
-    if (style.authorColor && authorEl) {
-      authorEl.style.color = style.authorColor;
-    }
-
-    if (style.authorHighlight && authorEl) {
-      const metrics = ytcc_getOwnerBadgeMetrics();
-      authorEl.style.backgroundColor = style.authorHighlight;
-      authorEl.style.borderRadius = metrics.borderRadius;
-      authorEl.style.padding = metrics.padding;
-      authorEl.style.fontWeight = metrics.fontWeight;
-      authorEl.style.display = "inline-block";
-    }
-
-    if (style.chatHighlight) {
-      node.style.backgroundColor = style.chatHighlight;
-      node.classList.add("ytcc-stylized");
-    }
+    node.style.backgroundColor = style.chatHighlight || "";
+    node.classList.toggle("ytcc-stylized", !!style.chatHighlight);
   }
 
   /**
@@ -2878,32 +2984,207 @@
   }
 
   // ----- Stylize dialog -----
-  // Three independent color options, each with its own clear ("x") button:
-  //   Author color      -> plain text color
-  //   Author highlight  -> rounded chip background, same shape as the
-  //                        owner badge (see ytcc_getOwnerBadgeMetrics)
-  //   Chat highlight    -> full message row background
-  // Every color includes an alpha slider alongside the native color swatch,
-  // since <input type="color"> alone has no alpha support.
+  // Two sections, described by YTCC_STYLIZE_SECTIONS: "Author" changes the
+  // author name, "Chat" the message. Each row has its own clear ("x")
+  // button. Every color includes an alpha slider alongside the native color
+  // swatch, since <input type="color"> alone has no alpha support.
 
   /**
-   * The color rows of the Stylize dialog, in order.
-   * @type {YTCC_StylizeField[]}
+   * The Stylize dialog's sections and rows, in order.
+   * @type {YTCC_StylizeSection[]}
    */
-  const YTCC_STYLIZE_FIELDS = [
-    { field: "authorColor", label: "Author color", defaultValue: "#FFFFFFB3" },
-    { field: "authorHighlight", label: "Author highlight", defaultValue: "#00000000" },
-    { field: "chatHighlight", label: "Chat highlight", defaultValue: "#00000000" }
+  const YTCC_STYLIZE_SECTIONS = [
+    {
+      title: "Author",
+      fields: [
+        { field: "authorFont", type: "font", label: "Font", hint: "Font of the author name" },
+        { field: "authorSize", type: "size", label: "Size", hint: "Text size of the author name" },
+        { field: "authorStyle", type: "style", label: "Style", hint: "Text style of the author name" },
+        { field: "authorColor", type: "color", label: "Color", hint: "Text color of the author name", defaultValue: "#FFFFFFB3" },
+        { field: "authorHighlight", type: "color", label: "Highlight", hint: "Background of the author name", defaultValue: "#00000000" }
+      ]
+    },
+    {
+      title: "Chat",
+      fields: [
+        { field: "chatFont", type: "font", label: "Font", hint: "Font of the message text" },
+        { field: "chatSize", type: "size", label: "Size", hint: "Text size of the message text" },
+        { field: "chatStyle", type: "style", label: "Style", hint: "Text style of the message text" },
+        { field: "chatColor", type: "color", label: "Color", hint: "Text color of the message text", defaultValue: "#FFFFFFFF" },
+        { field: "chatHighlight", type: "color", label: "Highlight", hint: "Background of the whole chat row", defaultValue: "#00000000" }
+      ]
+    }
   ];
 
   /**
-   * Generic CSS font families offered by the "Author font" combobox.
+   * Generic CSS font families offered by the "Font" comboboxes.
    * @type {string[]}
    */
   const YTCC_GENERIC_FONTS = [
     "sans-serif", "serif", "monospace", "cursive", "fantasy",
     "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace", "ui-rounded"
   ];
+
+  /**
+   * The controls' markup for one row, by field type. `name` is the full
+   * row name for screen readers (e.g. "Chat font"), already escaped.
+   * @type {Object<string, (name: string) => string>}
+   */
+  const YTCC_STYLIZE_HTML = {
+    font: (name) => `
+          <div class="ytcc-font-combo">
+            <input type="text" class="ytcc-setting-text ytcc-stylize-font" placeholder="Default"
+                   autocomplete="off" spellcheck="false" aria-label="${name}">
+            <div class="ytcc-font-options" hidden></div>
+          </div>`,
+    size: (name) => `
+          <input type="range" class="ytcc-stylize-size" min="${YTCC_STYLIZE_SIZE.min}" max="${YTCC_STYLIZE_SIZE.max}"
+                 step="${YTCC_STYLIZE_SIZE.step}" aria-label="${name}">
+          <span class="ytcc-stylize-size-value"></span>`,
+    style: (name) => Object.entries(YTCC_TEXT_STYLES).map(([style, { button, property, value }]) => `
+          <button type="button" class="ytcc-stylize-toggle" data-style="${style}" aria-pressed="false"
+                  title="${style[0].toUpperCase()}${style.slice(1)}" aria-label="${name}: ${style}"
+                  style="${property.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${value}">${button}</button>`).join(""),
+    color: (name) => `
+          <input type="color" class="ytcc-stylize-color" aria-label="${name}">
+          <input type="range" class="ytcc-stylize-alpha" min="0" max="255" title="Opacity" aria-label="${name} opacity">`
+  };
+
+  /**
+   * Wires a "Font" row: a free-text CSS font-family input plus a filtered
+   * suggestion list of the generic families, each previewed in its own font.
+   * @param {HTMLElement} row
+   * @param {(value: any) => void} save Saves the row's value; an empty one unsets it.
+   * @returns {YTCC_StylizeControl}
+   */
+  function ytcc_wireFontRow(row, save) {
+    const input = /** @type {HTMLInputElement} */ (row.querySelector(".ytcc-stylize-font"));
+    const options = /** @type {HTMLElement} */ (row.querySelector(".ytcc-font-options"));
+
+    function renderOptions(filter) {
+      const needle = filter.trim().toLowerCase();
+      options.textContent = "";
+      YTCC_GENERIC_FONTS.filter((name) => name.includes(needle)).forEach((name) => {
+        const option = document.createElement("div");
+        option.className = "ytcc-font-option";
+        option.textContent = name;
+        option.style.fontFamily = name;
+        // Keep focus in the input so choosing doesn't blur-close the list.
+        option.addEventListener("mousedown", (e) => e.preventDefault());
+        option.addEventListener("click", () => {
+          input.value = name;
+          options.hidden = true;
+          save(name);
+        });
+        options.appendChild(option);
+      });
+      options.hidden = options.childElementCount === 0;
+    }
+
+    input.addEventListener("focus", () => renderOptions(""));
+    input.addEventListener("click", () => {
+      if (options.hidden) renderOptions("");
+    });
+    input.addEventListener("input", () => {
+      renderOptions(input.value);
+      save(input.value.trim());
+    });
+    input.addEventListener("blur", () => { options.hidden = true; });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") options.hidden = true;
+    });
+
+    return {
+      show(value) {
+        input.value = value || "";
+        options.hidden = true;
+      }
+    };
+  }
+
+  /**
+   * Wires a "Size" row: a slider with its percentage next to it.
+   * @param {HTMLElement} row
+   * @param {(value: any) => void} save Saves the row's value; an empty one unsets it.
+   * @returns {YTCC_StylizeControl}
+   */
+  function ytcc_wireSizeRow(row, save) {
+    const input = /** @type {HTMLInputElement} */ (row.querySelector(".ytcc-stylize-size"));
+    const readout = row.querySelector(".ytcc-stylize-size-value");
+
+    input.addEventListener("input", () => {
+      const size = Number(input.value);
+      readout.textContent = `${size}%`;
+      save(size === YTCC_STYLIZE_SIZE.normal ? undefined : size);
+    });
+
+    return {
+      show(value) {
+        const size = ytcc_readTextSize(value);
+        input.value = String(size);
+        readout.textContent = `${size}%`;
+      }
+    };
+  }
+
+  /**
+   * Wires a "Style" row: one on/off button per YTCC_TEXT_STYLES entry.
+   * @param {HTMLElement} row
+   * @param {(value: any) => void} save Saves the row's value; an empty one unsets it.
+   * @returns {YTCC_StylizeControl}
+   */
+  function ytcc_wireStyleRow(row, save) {
+    const buttons = /** @type {HTMLElement[]} */ (Array.from(row.querySelectorAll(".ytcc-stylize-toggle")));
+    const isOn = (button) => button.getAttribute("aria-pressed") === "true";
+
+    buttons.forEach((button) => button.addEventListener("click", () => {
+      button.setAttribute("aria-pressed", String(!isOn(button)));
+      save(buttons.filter(isOn).map((b) => b.dataset.style).join(" "));
+    }));
+
+    return {
+      show(value) {
+        const names = ytcc_readTextStyles(value);
+        buttons.forEach((b) => b.setAttribute("aria-pressed", String(names.includes(b.dataset.style))));
+      }
+    };
+  }
+
+  /**
+   * Wires a color row: the color swatch and its opacity slider.
+   * @param {HTMLElement} row
+   * @param {(value: any) => void} save Saves the row's value; an empty one unsets it.
+   * @param {string} defaultValue `#RRGGBBAA` to show when the field is unset.
+   * @returns {YTCC_StylizeControl}
+   */
+  function ytcc_wireColorRow(row, save, defaultValue) {
+    const colorInput = /** @type {HTMLInputElement} */ (row.querySelector(".ytcc-stylize-color"));
+    const alphaInput = /** @type {HTMLInputElement} */ (row.querySelector(".ytcc-stylize-alpha"));
+
+    const onChange = () => save(ytcc_combineHex8(colorInput.value, alphaInput.value));
+    colorInput.addEventListener("input", onChange);
+    alphaInput.addEventListener("input", onChange);
+
+    return {
+      show(value) {
+        const fallback = ytcc_splitHex8(defaultValue);
+        const { color, alpha } = ytcc_splitHex8(value, fallback.color, fallback.alpha);
+        colorInput.value = color;
+        alphaInput.value = String(alpha);
+      }
+    };
+  }
+
+  /**
+   * The function that wires a row's controls, by field type.
+   * @type {Object<string, (row: HTMLElement, save: (value: any) => void, defaultValue?: string) => YTCC_StylizeControl>}
+   */
+  const YTCC_STYLIZE_WIRING = {
+    font: ytcc_wireFontRow,
+    size: ytcc_wireSizeRow,
+    style: ytcc_wireStyleRow,
+    color: ytcc_wireColorRow
+  };
 
   /**
    * Opens the Stylize dialog for an author. Every change is saved and applied
@@ -2915,166 +3196,72 @@
   function ytcc_openStylizeDialog(authorName, key) {
     ytcc_closeDialog();
 
-    const styles = ytcc_loadStylize();
-    const existing = styles[key] || {};
+    const existing = ytcc_loadStylize()[key] || {};
 
-    const rowsHtml = YTCC_STYLIZE_FIELDS.map(({ field, label, defaultValue }) => {
-      const fallback = ytcc_splitHex8(defaultValue);
-      const current = ytcc_splitHex8(existing[field], fallback.color, fallback.alpha);
-      return `
-      <div class="ytcc-color-row">
-        <span>${ytcc_escapeHtml(label)}</span>
-        <div class="ytcc-color-row-controls">
-          <input type="color" class="ytcc-stylize-color" data-field="${field}"
-                 data-default-color="${fallback.color}" data-default-alpha="${fallback.alpha}"
-                 value="${current.color}">
-          <input type="range" class="ytcc-stylize-alpha" data-field="${field}" min="0" max="255"
-                 value="${current.alpha}" title="Opacity">
-          <button type="button" class="ytcc-color-clear" data-field="${field}" aria-label="Clear ${ytcc_escapeHtml(label)}">\u2715</button>
-        </div>
-      </div>
-      `;
-    }).join("");
+    const sectionsHtml = YTCC_STYLIZE_SECTIONS.map(({ title, fields }) => `
+        <div class="ytcc-stylize-section" role="group" aria-label="${ytcc_escapeHtml(title)}">
+          <div class="ytcc-stylize-heading">${ytcc_escapeHtml(title)}</div>
+          ${fields.map(({ field, type, label, hint }) => {
+            const name = ytcc_escapeHtml(`${title} ${label.toLowerCase()}`);
+            return `
+          <div class="ytcc-stylize-row" data-field="${field}" title="${ytcc_escapeHtml(hint)}">
+            <span>${ytcc_escapeHtml(label)}</span>
+            <div class="ytcc-stylize-row-controls">${YTCC_STYLIZE_HTML[type](name)}
+              <button type="button" class="ytcc-stylize-clear" aria-label="Clear ${name}">✕</button>
+            </div>
+          </div>`;
+          }).join("")}
+        </div>`).join("");
 
     const dialog = ytcc_createDialog("ytcc-dialog ytcc-stylize-dialog", `
       <div class="ytcc-dialog-header">
         <span class="ytcc-dialog-title">Stylize ${ytcc_escapeHtml(authorName)}</span>
-        <button type="button" class="ytcc-dialog-close" aria-label="Close">\u2715</button>
+        <button type="button" class="ytcc-dialog-close" aria-label="Close">✕</button>
       </div>
-      <div class="ytcc-dialog-body">
-        <div class="ytcc-font-row">
-          <span>Author font</span>
-          <div class="ytcc-font-row-controls">
-            <div class="ytcc-font-combo">
-              <input type="text" class="ytcc-setting-text ytcc-stylize-font" placeholder="Default"
-                     autocomplete="off" spellcheck="false">
-              <div class="ytcc-font-options" hidden></div>
-            </div>
-            <button type="button" class="ytcc-color-clear ytcc-font-clear" aria-label="Clear Author font">\u2715</button>
-          </div>
-        </div>
-        ${rowsHtml}
+      <div class="ytcc-dialog-body">${sectionsHtml}
       </div>
       <div class="ytcc-dialog-footer">
         <tp-yt-paper-button class="ytcc-stylize-clear-btn">Clear all</tp-yt-paper-button>
       </div>
     `);
 
-    // No explicit "Save" button: every color/alpha change is persisted and
-    // applied live immediately.
-    function persistField(field, colorHex, alpha) {
+    /**
+     * Saves one field and shows the change in the chat. An empty value
+     * unsets the field, and an author with nothing set isn't stored.
+     * @param {string} field Key in YTCC_Stylize.
+     * @param {any} value
+     * @returns {void}
+     */
+    function saveField(field, value) {
       ytcc_mutateStylize((styles) => {
         const style = styles[key] || {};
-        style[field] = ytcc_combineHex8(colorHex, alpha);
-        styles[key] = style;
+        if (value) style[field] = value;
+        else delete style[field];
+        if (Object.keys(style).length > 0) styles[key] = style;
+        else delete styles[key];
       }).then(() => ytcc_updateAllNodesForKey(key))
           .catch((e) => console.warn("YTCC: failed to save author styles.", e));
     }
 
-    function clearField(field, colorInput, alphaInput) {
-      ytcc_mutateStylize((styles) => {
-        const style = styles[key];
-        if (style) {
-          delete style[field];
-          if (Object.keys(style).length === 0) delete styles[key];
-        }
-      }).then(() => {
-        ytcc_updateAllNodesForKey(key);
-        colorInput.value = colorInput.dataset.defaultColor;
-        alphaInput.value = colorInput.dataset.defaultAlpha;
-      }).catch((e) => console.warn("YTCC: failed to clear author styles.", e));
-    }
-
-    // ----- Author font combobox -----
-    // A free-text CSS font-family input plus a filtered suggestion list of
-    // the generic families, each previewed in its own font. Set via .value
-    // (not the HTML template) since font values commonly contain quotes.
-    const fontInput = dialog.querySelector(".ytcc-stylize-font");
-    const fontOptions = dialog.querySelector(".ytcc-font-options");
-    fontInput.value = existing.authorFont || "";
-
-    function persistFont(value) {
-      const font = value.trim();
-      ytcc_mutateStylize((styles) => {
-        const style = styles[key] || {};
-        if (font) {
-          style.authorFont = font;
-          styles[key] = style;
-        } else {
-          delete style.authorFont;
-          if (Object.keys(style).length === 0) delete styles[key];
-          else styles[key] = style;
-        }
-      }).then(() => ytcc_updateAllNodesForKey(key))
-          .catch((e) => console.warn("YTCC: failed to save author styles.", e));
-    }
-
-    function renderFontOptions(filter) {
-      const needle = filter.trim().toLowerCase();
-      fontOptions.textContent = "";
-      YTCC_GENERIC_FONTS.filter((name) => name.includes(needle)).forEach((name) => {
-        const option = document.createElement("div");
-        option.className = "ytcc-font-option";
-        option.textContent = name;
-        option.style.fontFamily = name;
-        // Keep focus in the input so choosing doesn't blur-close the list.
-        option.addEventListener("mousedown", (e) => e.preventDefault());
-        option.addEventListener("click", () => {
-          fontInput.value = name;
-          fontOptions.hidden = true;
-          persistFont(name);
-        });
-        fontOptions.appendChild(option);
+    /** @type {YTCC_StylizeControl[]} */
+    const controls = [];
+    YTCC_STYLIZE_SECTIONS.forEach(({ fields }) => fields.forEach(({ field, type, defaultValue }) => {
+      const row = /** @type {HTMLElement} */ (dialog.querySelector(`.ytcc-stylize-row[data-field="${field}"]`));
+      const control = YTCC_STYLIZE_WIRING[type](row, (value) => saveField(field, value), defaultValue);
+      control.show(existing[field]);
+      row.querySelector(".ytcc-stylize-clear").addEventListener("click", () => {
+        control.show(undefined);
+        saveField(field, undefined);
       });
-      fontOptions.hidden = fontOptions.childElementCount === 0;
-    }
-
-    fontInput.addEventListener("focus", () => renderFontOptions(""));
-    fontInput.addEventListener("click", () => {
-      if (fontOptions.hidden) renderFontOptions("");
-    });
-    fontInput.addEventListener("input", () => {
-      renderFontOptions(fontInput.value);
-      persistFont(fontInput.value);
-    });
-    fontInput.addEventListener("blur", () => { fontOptions.hidden = true; });
-    fontInput.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") fontOptions.hidden = true;
-    });
-    dialog.querySelector(".ytcc-font-clear").addEventListener("click", () => {
-      fontInput.value = "";
-      fontOptions.hidden = true;
-      persistFont("");
-    });
-
-    dialog.querySelectorAll(".ytcc-color-row").forEach((row) => {
-      const colorInput = row.querySelector(".ytcc-stylize-color");
-      const alphaInput = row.querySelector(".ytcc-stylize-alpha");
-      const field = colorInput.dataset.field;
-
-      const onChange = () => persistField(field, colorInput.value, alphaInput.value);
-      colorInput.addEventListener("input", onChange);
-      alphaInput.addEventListener("input", onChange);
-
-      row.querySelector(".ytcc-color-clear").addEventListener("click", () => {
-        clearField(field, colorInput, alphaInput);
-      });
-    });
+      controls.push(control);
+    }));
 
     dialog.querySelector(".ytcc-stylize-clear-btn").addEventListener("click", () => {
+      controls.forEach((control) => control.show(undefined));
       ytcc_mutateStylize((styles) => {
         delete styles[key];
-      }).then(() => {
-        ytcc_updateAllNodesForKey(key);
-        fontInput.value = "";
-        fontOptions.hidden = true;
-        dialog.querySelectorAll(".ytcc-color-row").forEach((row) => {
-          const colorInput = row.querySelector(".ytcc-stylize-color");
-          const alphaInput = row.querySelector(".ytcc-stylize-alpha");
-          colorInput.value = colorInput.dataset.defaultColor;
-          alphaInput.value = colorInput.dataset.defaultAlpha;
-        });
-      }).catch((e) => console.warn("YTCC: failed to clear author styles.", e));
+      }).then(() => ytcc_updateAllNodesForKey(key))
+          .catch((e) => console.warn("YTCC: failed to clear author styles.", e));
     });
   }
 
