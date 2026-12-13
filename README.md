@@ -1,8 +1,22 @@
-# youtube-chad-chat
-YouTube Chad Chat – Enhance YouTube live chats like a Chad
+<img src="icon.png" alt="" width="96" align="right">
 
+# YouTube Chad Chat
+
+A UserScript that enhances YouTube live chats like a Chad: style the people you follow, see where they've been chatting, mention them with a click, get notified when they mention you, and send messages past the character limit.
+
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Features](#features)
+- [Settings](#settings)
+- [Your data](#your-data)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
 
 ## Install
+
+1. Install a UserScript manager, such as [Tampermonkey](https://www.tampermonkey.net/) (Chrome, Edge, Firefox, Opera, Safari) or [Userscripts](https://github.com/quoid/userscripts) (Safari).
+2. Open one of the scripts below, and your manager should offer to install it. If you aren't sure which to pick, use the first.
+3. Open or reload a YouTube live stream with chat.
 
 | Script | Contents |
 |---|---|
@@ -12,6 +26,109 @@ YouTube Chad Chat – Enhance YouTube live chats like a Chad
 
 All three do the same thing, so install only one. Each one updates from its own file.
 
+The older 0.x version is kept on the [`0.x` branch](https://github.com/x0fux/youtube-chad-chat/tree/0.x) and updates separately.
+
+## Quick start
+
+| To do this | Do this |
+|---|---|
+| Open the settings | Click the **Chad Chat** button (a flexed arm) in the chat header, next to YouTube's ⋮ menu |
+| Mention someone | Click their name |
+| Style someone, see their history or visit their channel | Right-click their name |
+| See a profile picture full size | Click it |
+| Send a message and keep its text | Hold <kbd>Option</kbd> (Mac) or <kbd>Alt</kbd> while sending |
+| Close a dialog | Press <kbd>Esc</kbd>, click ✕, or click outside it |
+
+## Features
+
+### Stylize
+
+Make the people you care about stand out. Right-click a name and choose **Stylize…** to change how that person looks in every live chat:
+
+| Option | Author (the name) | Chat (the message) |
+|---|---|---|
+| **Font** | Any font installed on your computer, or a generic one from the list | Same |
+| **Size** | 50% to 200% | Same |
+| **Style** | Bold, italic, underline and strikethrough, in any combination | Same |
+| **Color** | Text color, with opacity | Same |
+| **Highlight** | A rounded chip behind the name, like the one YouTube gives the channel owner | A background behind the whole row |
+
+Changes are saved and shown as you make them. The ✕ next to an option clears just that option, and **Clear all** puts everything back to YouTube's look.
+
+### Author menu
+
+Right-click a name in chat to open a menu with:
+
+- **Visit channel**: opens their channel in a new tab. It's grayed out if the script can't tell which channel is theirs.
+- **Stylize…**: see [Stylize](#stylize).
+- **History…**: see [History](#history). The number is how many channels you've seen them chat on.
+
+### Mentions
+
+- **Click-to-mention:** click a name to insert `@name` where your cursor is in the chat box.
+- **Highlighting:** mentions of you get YouTube's own mention style, and your own messages get a colored background and left border.
+- **Custom matching:** people misspell names. Enter a [regular expression](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions) under **Match mention (regex)** to choose what counts as a mention of you. For example, `@?ch[ao]d+` matches "chad", "@Chadd" and "chod". Case doesn't matter. If it's empty or invalid, your own handle is used.
+- **Notifications:** turn on **Notify on mention** to get a desktop notification when a new message mentions you while you're in another tab or app. Click it to jump to the message. Your browser will ask for permission the first time.
+
+### Sending messages
+
+- **Spam send:** hold <kbd>Option</kbd> (Mac) or <kbd>Alt</kbd> while you press <kbd>Enter</kbd> or click the send button, and your text stays in the box, ready to send again.
+- **Segmented chats:** write past YouTube's character limit and send anyway. Each time you send, as much as fits goes out, ending in `...`, and the rest stays in the box for the next send. Messages are split between words where possible, and emoji and mentions are never cut in half. Slow mode still applies to every segment.
+
+### History
+
+See which channels' live chats someone has been in, and when you last saw them there. It's **off by default**; turn on **Track history** to start recording.
+
+- Right-click a name and choose **History…** for a list of channels, newest first, with a link to each.
+- Only chats you have open are recorded. Each person has one entry per channel, updated whenever they chat there again.
+- **Clear History** in that list removes one person's history. **Clear history** in the settings removes everyone's right away, without asking first.
+
+### Chat display
+
+- **Auto-Live chat:** switches from *Top chat*, which hides some messages, to *Live chat* when the page loads.
+- **Alternate rows:** shades every other message and adds a line between them, so a busy chat is easier to read.
+- **Full-size profile pictures:** click a profile picture to open a large version in a new tab.
+- **Light and dark themes:** the dialogs follow YouTube's theme.
+
+## Settings
+
+Click the **Chad Chat** button in the chat header. Changes are saved right away.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Auto-Live chat | On | Switch from Top chat to Live chat on load |
+| Alternate rows | On | Shade every other message |
+| Click-to-mention | On | Click a name to mention that person |
+| Spam send | On | Hold Option/Alt while sending to keep your text |
+| Segmented chats | On | Send messages over the character limit in parts |
+| Track history | Off | Record where and when people chat |
+| Notify on mention | Off | Show a desktop notification when you're mentioned |
+| Match mention (regex) | Your handle | What counts as a mention of you |
+
+### Import and export
+
+Use these to back up your setup or move it to another browser. Files are JSON.
+
+| File | Contains |
+|---|---|
+| `chad-chat-settings-….json` | Your settings and everyone's styles |
+| `chad-chat-history-….json` | Your recorded history |
+
+Importing **replaces** what you have rather than adding to it, so export first if you want to keep a copy. Settings files exported by older versions still work.
+
+## Your data
+
+Settings, styles and history are stored in your browser, in YouTube's local storage. The script has no server and no analytics, and it sends your data nowhere. It asks YouTube for a channel's page when it needs that channel's handle for your history.
+
+Clearing YouTube's site data in your browser also deletes all of it, so export anything you want to keep.
+
+## Troubleshooting
+
+- **The Chad Chat button is missing:** check that the script is enabled in your UserScript manager, then reload the page.
+- **Notify on mention won't stay on:** notifications are blocked for YouTube. Allow them in your browser's site settings. If the option is grayed out, your browser doesn't support them.
+- **Nothing is recorded in History:** check that **Track history** is on. Nothing is recorded while the script can't work out the streaming channel's handle.
+- **Something else:** [open an issue](https://github.com/x0fux/youtube-chad-chat/issues). Include your browser, your UserScript manager, the version shown in the settings title, and any lines starting with `YTCC` in the browser console.
+
 ## Development
 
 Edit only `YouTube-Chad-Chat.full.user.js`. The other two are generated from it:
@@ -20,3 +137,5 @@ Edit only `YouTube-Chad-Chat.full.user.js`. The other two are generated from it:
 npm install     # once
 npm run build
 ```
+
+Commit all three scripts together.

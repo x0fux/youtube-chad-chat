@@ -350,6 +350,8 @@
     font-weight: 400;
     color: var(--ytcc-text-secondary);
     margin-left: 6px;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   .ytcc-dialog-close, .ytcc-stylize-clear {
