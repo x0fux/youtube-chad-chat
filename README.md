@@ -6,9 +6,9 @@ YouTube Chad Chat – Enhance YouTube live chats like a Chad
 
 | Script | Contents |
 |---|---|
-| [YouTube-Chad-Chat.user.js](https://github.com/x0fux/youtube-chad-chat/raw/1.x/YouTube-Chad-Chat.user.js) | Readable code, without the JSDoc |
-| [YouTube-Chad-Chat.min.user.js](https://github.com/x0fux/youtube-chad-chat/raw/1.x/YouTube-Chad-Chat.min.user.js) | Minified, the smallest |
-| [YouTube-Chad-Chat.full.user.js](https://github.com/x0fux/youtube-chad-chat/raw/1.x/YouTube-Chad-Chat.full.user.js) | The fully documented source |
+| [YouTube-Chad-Chat.user.js](https://github.com/x0fux/youtube-chad-chat/raw/main/YouTube-Chad-Chat.user.js) | Readable code, without the JSDoc |
+| [YouTube-Chad-Chat.min.user.js](https://github.com/x0fux/youtube-chad-chat/raw/main/YouTube-Chad-Chat.min.user.js) | Minified, the smallest |
+| [YouTube-Chad-Chat.full.user.js](https://github.com/x0fux/youtube-chad-chat/raw/main/YouTube-Chad-Chat.full.user.js) | The fully documented source |
 
 All three do the same thing, so install only one. Each one updates from its own file.
 

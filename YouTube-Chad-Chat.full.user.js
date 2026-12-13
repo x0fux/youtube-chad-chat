@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.1.0
+// @version         1.1.1
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
 // @homepage        https://github.com/x0fux/youtube-chad-chat
 // @icon            https://github.com/x0fux/youtube-chad-chat/raw/main/icon.png
-// @updateURL       https://github.com/x0fux/youtube-chad-chat/raw/1.x/YouTube-Chad-Chat.full.user.js
-// @downloadURL     https://github.com/x0fux/youtube-chad-chat/raw/1.x/YouTube-Chad-Chat.full.user.js
+// @updateURL       https://github.com/x0fux/youtube-chad-chat/raw/main/YouTube-Chad-Chat.full.user.js
+// @downloadURL     https://github.com/x0fux/youtube-chad-chat/raw/main/YouTube-Chad-Chat.full.user.js
 // @supportURL      https://github.com/x0fux/youtube-chad-chat/issues
 // @match           *://*.youtube.com/live_chat*
 // @compatible      chrome
@@ -48,7 +48,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "1.1.0";
+  const YTCC_VERSION = "1.1.1";
 
   /** ----- Type definitions (documentation and editor checks only) ----- */
 
