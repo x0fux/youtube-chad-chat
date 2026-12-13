@@ -1,0 +1,11 @@
+{
+  "name": "youtube-chad-chat",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "acorn": "^8.19.2",
+    "terser": "^5.51.4"
+  }
+}

@@ -155,3 +155,6 @@ tmp/
 # Claude Code
 CLAUDE.md
 .claude/
+
+# Node.js
+node_modules/
