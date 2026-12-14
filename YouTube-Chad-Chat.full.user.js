@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.3.0
+// @version         1.3.1
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -48,7 +48,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "1.3.0";
+  const YTCC_VERSION = "1.3.1";
 
   /** ----- Type definitions (documentation and editor checks only) ----- */
 
@@ -82,6 +82,7 @@
   /**
    * Stored under `ytcc_settings`; defaults are in YTCC_DEFAULT_SETTINGS.
    * @typedef {Object} YTCC_Settings
+   * @property {string} version The script version that saved or exported these settings, so a later version can tell which format they are in.
    * @property {boolean} autoLiveChat Switch from Top chat to Live chat on load.
    * @property {boolean} alternateRows Alternate row backgrounds and separators.
    * @property {boolean} clickToMention Clicking an author name inserts a mention.
@@ -887,10 +888,14 @@
   const YTCC_SETTINGS_KEY = "ytcc_settings";
 
   /**
-   * Defaults for every setting; stored values are merged over these.
+   * Defaults for every setting; stored and imported values are merged over these.
    * @type {YTCC_Settings}
    */
   const YTCC_DEFAULT_SETTINGS = {
+    // The last version that didn't record one, so settings without a version
+    // are from 1.3.0 or earlier. Never change this; saving and exporting
+    // put in the current version.
+    version: "1.3.0",
     autoLiveChat: true,
     alternateRows: true,
     clickToMention: true,
@@ -911,12 +916,13 @@
   }
 
   /**
-   * Writes the settings. Call only through ytcc_mutateSettings.
+   * Writes the settings, marked with the current version. Call only through
+   * ytcc_mutateSettings.
    * @param {YTCC_Settings} settings
    * @returns {void}
    */
   function ytcc_saveSettings(settings) {
-    ytcc_writeJson(YTCC_SETTINGS_KEY, settings, "settings");
+    ytcc_writeJson(YTCC_SETTINGS_KEY, { ...settings, version: YTCC_VERSION }, "settings");
   }
 
   // ===== Author Stylize Storage (localStorage) =============
@@ -3878,7 +3884,7 @@
   function ytcc_exportSettings() {
     ytcc_downloadJson({
       stylize: ytcc_loadStylize(),
-      settings: ytcc_loadSettings()
+      settings: { ...ytcc_loadSettings(), version: YTCC_VERSION }
     }, "chad-chat-settings");
   }
 

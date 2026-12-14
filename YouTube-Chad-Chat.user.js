@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.3.0
+// @version         1.3.1
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -41,7 +41,7 @@
     }
   }
 
-  const YTCC_VERSION = "1.3.0";
+  const YTCC_VERSION = "1.3.1";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -668,6 +668,10 @@
   const YTCC_SETTINGS_KEY = "ytcc_settings";
 
   const YTCC_DEFAULT_SETTINGS = {
+    // The last version that didn't record one, so settings without a version
+    // are from 1.3.0 or earlier. Never change this; saving and exporting
+    // put in the current version.
+    version: "1.3.0",
     autoLiveChat: true,
     alternateRows: true,
     clickToMention: true,
@@ -684,7 +688,7 @@
   }
 
   function ytcc_saveSettings(settings) {
-    ytcc_writeJson(YTCC_SETTINGS_KEY, settings, "settings");
+    ytcc_writeJson(YTCC_SETTINGS_KEY, { ...settings, version: YTCC_VERSION }, "settings");
   }
 
   // ===== Author Stylize Storage (localStorage) =============
@@ -2748,7 +2752,7 @@
   function ytcc_exportSettings() {
     ytcc_downloadJson({
       stylize: ytcc_loadStylize(),
-      settings: ytcc_loadSettings()
+      settings: { ...ytcc_loadSettings(), version: YTCC_VERSION }
     }, "chad-chat-settings");
   }
 
