@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.2.0
+// @version         1.3.0
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -41,7 +41,7 @@
     }
   }
 
-  const YTCC_VERSION = "1.2.0";
+  const YTCC_VERSION = "1.3.0";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -413,6 +413,114 @@
 
   .ytcc-font-option:hover {
     background: rgba(128, 128, 128, 0.2);
+  }
+
+  .ytcc-emoji-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Shown in place of an emoji image that can't be loaded. */
+  .ytcc-emoji-text {
+    display: block;
+    font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+    line-height: 1;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .ytcc-emoji-button {
+    width: 32px;
+    height: 28px;
+    padding: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--ytcc-border);
+    border-radius: 4px;
+    background: none;
+    color: var(--ytcc-text);
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .ytcc-emoji-button:empty {
+    border-style: dashed;
+  }
+
+  .ytcc-emoji-button .ytcc-emoji-image {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* Takes the dialog's width instead of adding to it. */
+  .ytcc-emoji-panel {
+    width: 0;
+    min-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .ytcc-emoji-panel[hidden], .ytcc-emoji-status:empty {
+    display: none;
+  }
+
+  .ytcc-emoji-status {
+    font-size: 12px;
+    color: var(--ytcc-text-secondary);
+  }
+
+  .ytcc-emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    max-height: 168px;
+    overflow-y: auto;
+    border: 1px solid var(--ytcc-border);
+    border-radius: 6px;
+  }
+
+  .ytcc-emoji-grid:empty {
+    display: none;
+  }
+
+  .ytcc-emoji-option {
+    height: 32px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: var(--ytcc-text);
+    font-size: 20px;
+    cursor: pointer;
+  }
+
+  .ytcc-emoji-option:hover, .ytcc-emoji-option:focus-visible {
+    background: rgba(128, 128, 128, 0.3);
+  }
+
+  .ytcc-emoji-option .ytcc-emoji-image {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* ----- Author chip ----- */
+  /* Same size, gap and alignment as YouTube's own author badges. */
+  .ytcc-author-chip {
+    white-space: nowrap;
+  }
+
+  .ytcc-author-chip-icon {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-left: 2px;
+    vertical-align: sub;
+    font-size: 14px;
   }
 
   .ytcc-stylized {
@@ -1123,6 +1231,55 @@
     return Object.keys(YTCC_TEXT_STYLES).filter((name) => names.includes(name));
   }
 
+  // ----- Author chip -----
+  const YTCC_EMOJI_PATTERN = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\u20E3|\p{Extended_Pictographic}\p{Emoji_Modifier}?[\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\p{Emoji_Modifier}?)*)$/u;
+
+  function ytcc_readEmoji(value) {
+    if (typeof value !== "string" || value.length > 64) return "";
+    const emoji = value.trim().replace(/\uFE0F/g, "");
+    return YTCC_EMOJI_PATTERN.test(emoji) ? emoji : "";
+  }
+
+  function ytcc_createEmojiImage(emoji) {
+    const codes = Array.from(emoji, (char) => char.codePointAt(0).toString(16).padStart(4, "0"));
+    const img = document.createElement("img");
+    img.className = "ytcc-emoji-image";
+    img.alt = emoji;
+    img.draggable = false;
+    // Must be set before src to have any effect.
+    img.loading = "lazy";
+    img.addEventListener("error", () => {
+      const text = document.createElement("span");
+      text.className = "ytcc-emoji-text";
+      text.textContent = emoji;
+      img.replaceWith(text);
+    }, { once: true });
+    img.src = `https://fonts.gstatic.com/s/e/notoemoji/15.1/${codes.join("_")}/72.png`;
+    return img;
+  }
+
+  function ytcc_applyChip(node, emoji) {
+    let chip = (node.querySelector(".ytcc-author-chip"));
+    if (!emoji) {
+      if (chip) chip.remove();
+      return;
+    }
+    if (chip && chip.dataset.ytccEmoji === emoji) return;
+
+    if (!chip) {
+      const badges = node.querySelector("yt-live-chat-author-chip #chat-badges");
+      if (!badges) return;
+      chip = document.createElement("span");
+      chip.className = "ytcc-author-chip";
+      badges.after(chip);
+    }
+    const icon = document.createElement("span");
+    icon.className = "ytcc-author-chip-icon";
+    icon.appendChild(ytcc_createEmojiImage(emoji));
+    chip.dataset.ytccEmoji = emoji;
+    chip.replaceChildren(icon);
+  }
+
   function ytcc_applyTextStyle(el, style, prefix) {
     if (!el) return;
     const size = ytcc_readSize(style[`${prefix}Size`], YTCC_STYLIZE_SIZE);
@@ -1159,6 +1316,8 @@
       // A bold name stays bold inside the chip.
       if (metrics && !authorEl.style.fontWeight) authorEl.style.fontWeight = metrics.fontWeight;
     }
+
+    ytcc_applyChip(node, ytcc_readEmoji(style.authorChip));
 
     node.style.backgroundColor = style.chatHighlight || "";
     node.classList.toggle("ytcc-stylized", !!style.chatHighlight);
@@ -2003,6 +2162,12 @@
   function ytcc_onEscCloseDialog(e) {
     if (e.key !== "Escape" || !ytcc_activeDialog) return;
     if (ytcc_activeDialog.querySelector(".ytcc-font-options:not([hidden])")) return;
+    const emojiButton = (ytcc_activeDialog.querySelector('.ytcc-emoji-button[aria-expanded="true"]'));
+    if (emojiButton) {
+      // Its own click handler closes the panel.
+      emojiButton.click();
+      return;
+    }
     ytcc_closeDialog();
   }
 
@@ -2040,7 +2205,8 @@
         { field: "authorSize", type: "size", label: "Size", hint: "Text size of the author name", range: YTCC_STYLIZE_SIZE },
         { field: "authorStyle", type: "style", label: "Style", hint: "Text style of the author name" },
         { field: "authorColor", type: "color", label: "Color", hint: "Text color of the author name", defaultValue: "#FFFFFFB3" },
-        { field: "authorHighlight", type: "color", label: "Highlight", hint: "Background of the author name", defaultValue: "#00000000" }
+        { field: "authorHighlight", type: "color", label: "Highlight", hint: "Background of the author name", defaultValue: "#00000000" },
+        { field: "authorChip", type: "emoji", label: "Chip", hint: "Emoji shown after the author's badges" }
       ]
     },
     {
@@ -2079,7 +2245,9 @@
                   style="${property.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${value}">${button}</button>`).join(""),
     color: (name) => `
           <input type="color" class="ytcc-stylize-color" aria-label="${name}">
-          <input type="range" class="ytcc-stylize-alpha" min="0" max="255" title="Opacity" aria-label="${name} opacity">`
+          <input type="range" class="ytcc-stylize-alpha" min="0" max="255" title="Opacity" aria-label="${name} opacity">`,
+    emoji: (name) => `
+          <button type="button" class="ytcc-emoji-button" aria-label="${name}" aria-expanded="false"></button>`
   };
 
   function ytcc_wireFontRow(row, save) {
@@ -2181,11 +2349,168 @@
     };
   }
 
+  const YTCC_EMOJI_LIST_URL = "https://www.gstatic.com/youtube/img/emojis/emojis-png-15.1.json";
+
+  const YTCC_EMOJI_COLUMNS = 8;
+
+  let ytcc_emojiList = null;
+
+  function ytcc_getFlagName(emoji) {
+    if (!/^\p{Regional_Indicator}{2}$/u.test(emoji)) return "";
+    const code = Array.from(emoji, (char) => String.fromCharCode(char.codePointAt(0) - 0x1F1E6 + 65)).join("");
+    try {
+      return new Intl.DisplayNames(["en"], { type: "region" }).of(code) || "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function ytcc_toEmojiOption({ emojiId, searchTerms = [], shortcuts = [] }) {
+    const flagName = ytcc_getFlagName(emojiId);
+    const name = flagName ? `flag ${flagName}` : (shortcuts[0] || "").replace(/[:_]+/g, " ").trim();
+    return {
+      emoji: emojiId,
+      name: name || emojiId,
+      search: [name, ...searchTerms, ...shortcuts].join(" ").toLowerCase()
+    };
+  }
+
+  function ytcc_loadEmojiList() {
+    if (!ytcc_emojiList) {
+      ytcc_emojiList = fetch(YTCC_EMOJI_LIST_URL).then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      }).then((entries) => entries
+          .filter(({ emojiId }) => ytcc_readEmoji(emojiId) && !/\p{Emoji_Modifier}/u.test(emojiId))
+          .map(ytcc_toEmojiOption));
+      ytcc_emojiList.catch(() => { ytcc_emojiList = null; });
+    }
+    return ytcc_emojiList;
+  }
+
+  function ytcc_wireEmojiRow(row, save) {
+    const button = (row.querySelector(".ytcc-emoji-button"));
+    const panel = document.createElement("div");
+    panel.className = "ytcc-emoji-panel";
+    panel.hidden = true;
+    panel.innerHTML = `
+      <input type="text" class="ytcc-setting-text ytcc-emoji-search" placeholder="Search or paste an emoji"
+             autocomplete="off" spellcheck="false" aria-label="Search emoji">
+      <div class="ytcc-emoji-status" role="status"></div>
+      <div class="ytcc-emoji-grid" role="group" aria-label="Emoji"></div>`;
+    row.after(panel);
+
+    const search = (panel.querySelector(".ytcc-emoji-search"));
+    const status = panel.querySelector(".ytcc-emoji-status");
+    const grid = (panel.querySelector(".ytcc-emoji-grid"));
+    let list = [];
+    let emptyMessage = "";
+
+    function showChosen(emoji) {
+      button.replaceChildren(...(emoji ? [ytcc_createEmojiImage(emoji)] : []));
+    }
+
+    function setOpen(open) {
+      panel.hidden = !open;
+      button.setAttribute("aria-expanded", String(open));
+    }
+
+    function renderGrid() {
+      const pasted = ytcc_readEmoji(search.value);
+      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const matches = pasted
+          ? [list.find(({ emoji }) => emoji === pasted) || { emoji: pasted, name: pasted, search: "" }]
+          : list.filter((option) => words.every((word) => option.search.includes(word)));
+
+      grid.replaceChildren(...matches.map(({ emoji, name }, index) => {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.className = "ytcc-emoji-option";
+        option.dataset.emoji = emoji;
+        option.title = name;
+        option.setAttribute("aria-label", name);
+        // One stop for the Tab key; the arrow keys do the rest.
+        option.tabIndex = index === 0 ? 0 : -1;
+        option.appendChild(ytcc_createEmojiImage(emoji));
+        return option;
+      }));
+      grid.scrollTop = 0;
+      status.textContent = matches.length ? "" : emptyMessage;
+    }
+
+    function open() {
+      search.value = "";
+      emptyMessage = "Loading emoji\u2026";
+      setOpen(true);
+      renderGrid();
+      search.focus();
+      panel.scrollIntoView({ block: "nearest" });
+      ytcc_loadEmojiList().then((options) => {
+        list = options;
+        emptyMessage = "No emoji found.";
+      }).catch((e) => {
+        console.warn("YTCC: could not load the emoji list.", e);
+        emptyMessage = "Couldn't load the emoji list. You can still paste an emoji above.";
+      }).then(() => {
+        renderGrid();
+        panel.scrollIntoView({ block: "nearest" });
+      });
+    }
+
+    function choose(emoji) {
+      showChosen(emoji);
+      setOpen(false);
+      button.focus();
+      save(emoji);
+    }
+
+    button.addEventListener("click", () => {
+      if (panel.hidden) {
+        open();
+      } else {
+        setOpen(false);
+        button.focus();
+      }
+    });
+    search.addEventListener("input", renderGrid);
+    grid.addEventListener("click", (e) => {
+      const option = ((e.target).closest(".ytcc-emoji-option"));
+      if (option) choose(option.dataset.emoji);
+    });
+    panel.addEventListener("keydown", (e) => {
+      const options = (Array.from(grid.children));
+      if (e.target === search) {
+        if (e.key === "Enter" && search.value.trim() && options.length) {
+          e.preventDefault();
+          choose(options[0].dataset.emoji);
+        } else if (e.key === "ArrowDown" && options.length) {
+          e.preventDefault();
+          options[0].focus();
+        }
+        return;
+      }
+      const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -YTCC_EMOJI_COLUMNS, ArrowDown: YTCC_EMOJI_COLUMNS };
+      if (!(e.key in steps)) return;
+      e.preventDefault();
+      const next = options[options.indexOf((e.target)) + steps[e.key]];
+      if (next) next.focus();
+      else if (e.key === "ArrowUp") search.focus();
+    });
+
+    return {
+      show(value) {
+        showChosen(ytcc_readEmoji(value));
+        setOpen(false);
+      }
+    };
+  }
+
   const YTCC_STYLIZE_WIRING = {
     font: ytcc_wireFontRow,
     size: ytcc_wireSizeRow,
     style: ytcc_wireStyleRow,
-    color: ytcc_wireColorRow
+    color: ytcc_wireColorRow,
+    emoji: ytcc_wireEmojiRow
   };
 
   function ytcc_openStylizeDialog(authorName, key) {

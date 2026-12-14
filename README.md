@@ -76,6 +76,7 @@ Make the people you care about stand out. Right-click a name and choose **Styliz
 | **Style** | Bold, italic, underline and strikethrough, in any combination | Same |
 | **Color** | Text color, with opacity | Same |
 | **Highlight** | A rounded chip behind the name, like the one YouTube gives the channel owner | A background behind the whole row |
+| **Chip** | An emoji after the name, last in line after YouTube's verified, moderator and member icons. Search the list, or paste any emoji | – |
 | **Mark** | – | A colored bar on the left edge of the row, with opacity |
 | **Mark size** | – | Width of the mark, 4px to 16px. To show the mark, raise the opacity next to its color |
 
