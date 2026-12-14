@@ -38,6 +38,33 @@ All three do the same thing, so install only one. Each one updates from its own 
 
 ## Features
 
+### Chat display
+
+- **💪 Auto-Live chat:** switches from *Top chat*, which hides some messages, to *Live chat* when the page loads.
+- **💪 Alternate rows:** shades every other message and adds a line between them, so a busy chat is easier to read.
+- **💪 Full-size profile pictures:** click a profile picture to open a large version in a new tab.
+- **💪 Light and dark themes:** the dialogs follow YouTube's theme.
+
+### Mentions
+
+- **💪 Click-to-mention:** click a chat author's name to insert `@name` where your cursor is in the chat box.
+- **💪 Highlighting:** mentions of you get YouTube's own mention style.
+- **💪 Custom matching:** people misspell names. Enter a [regular expression](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions) under **Match mention (regex)** to choose what counts as a mention of you. For example, `@?ch[ao]d+` matches "chad", "@Chadd" and "chod". Case doesn't matter. If it's empty or invalid, your own handle is used.
+- **💪 Notifications:** turn on **Notify on mention** to get a desktop notification when a new message mentions you while you're in another tab or app. Click it to jump to the message. Your browser will ask for permission the first time.
+
+### Sending messages
+
+- **💪 Spam send:** hold <kbd>Option</kbd> (Mac) or <kbd>Alt</kbd> while you press <kbd>Enter</kbd> or click the send button, and your text stays in the box, ready to send again.
+- **💪 Segmented chats:** write past YouTube's character limit and send anyway. Each time you send, as much as fits goes out, ending in `...`, and the rest stays in the box for the next send. Messages are split between words where possible, and emoji and mentions are never cut in half. Slow mode still applies to every segment.
+
+### Author menu
+
+Right-click a name in chat to open a menu with:
+
+- **💪 Visit channel**: opens their channel in a new tab. It's grayed out if the script can't tell which channel is theirs.
+- **💪 Stylize…**: see [Stylize](#stylize).
+- **💪 History…**: see [History](#history). The number is how many channels you've seen them chat on.
+
 ### Stylize
 
 Make the people you care about stand out. Right-click a name and choose **Stylize…** to change how that person looks in every live chat:
@@ -56,26 +83,6 @@ This works on your own name too, if you want your own messages to stand out.
 
 Changes are saved and shown as you make them. The ✕ next to an option clears just that option, and **Clear all** puts everything back to YouTube's look.
 
-### Author menu
-
-Right-click a name in chat to open a menu with:
-
-- **Visit channel**: opens their channel in a new tab. It's grayed out if the script can't tell which channel is theirs.
-- **Stylize…**: see [Stylize](#stylize).
-- **History…**: see [History](#history). The number is how many channels you've seen them chat on.
-
-### Mentions
-
-- **Click-to-mention:** click a name to insert `@name` where your cursor is in the chat box.
-- **Highlighting:** mentions of you get YouTube's own mention style.
-- **Custom matching:** people misspell names. Enter a [regular expression](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions) under **Match mention (regex)** to choose what counts as a mention of you. For example, `@?ch[ao]d+` matches "chad", "@Chadd" and "chod". Case doesn't matter. If it's empty or invalid, your own handle is used.
-- **Notifications:** turn on **Notify on mention** to get a desktop notification when a new message mentions you while you're in another tab or app. Click it to jump to the message. Your browser will ask for permission the first time.
-
-### Sending messages
-
-- **Spam send:** hold <kbd>Option</kbd> (Mac) or <kbd>Alt</kbd> while you press <kbd>Enter</kbd> or click the send button, and your text stays in the box, ready to send again.
-- **Segmented chats:** write past YouTube's character limit and send anyway. Each time you send, as much as fits goes out, ending in `...`, and the rest stays in the box for the next send. Messages are split between words where possible, and emoji and mentions are never cut in half. Slow mode still applies to every segment.
-
 ### History
 
 See which channels' live chats someone has been in, and when you last saw them there. It's **off by default**; turn on **Track history** to start recording.
@@ -83,13 +90,6 @@ See which channels' live chats someone has been in, and when you last saw them t
 - Right-click a name and choose **History…** for a list of channels, newest first, with a link to each.
 - Only chats you have open are recorded. Each person has one entry per channel, updated whenever they chat there again.
 - **Clear History** in that list removes one person's history. **Clear history** in the settings removes everyone's right away, without asking first.
-
-### Chat display
-
-- **Auto-Live chat:** switches from *Top chat*, which hides some messages, to *Live chat* when the page loads.
-- **Alternate rows:** shades every other message and adds a line between them, so a busy chat is easier to read.
-- **Full-size profile pictures:** click a profile picture to open a large version in a new tab.
-- **Light and dark themes:** the dialogs follow YouTube's theme.
 
 ## Settings
 
