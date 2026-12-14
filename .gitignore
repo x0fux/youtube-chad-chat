@@ -151,6 +151,7 @@ Temporary Items
 
 # Others
 tmp/
+.idea/
 
 # Claude Code
 CLAUDE.md
