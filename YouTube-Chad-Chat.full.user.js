@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.4.1
+// @version         1.5.0
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -48,7 +48,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "1.4.1";
+  const YTCC_VERSION = "1.5.0";
 
   /** ----- Type definitions (documentation and editor checks only) ----- */
 
@@ -65,6 +65,7 @@
    * @property {string} [authorInk1] First color of that effect; its own default when unset.
    * @property {string} [authorInk2] Second color.
    * @property {string} [authorInk3] Third color.
+   * @property {number|"always"} [authorEffectTime] How many seconds the effect plays (see ytcc_readPlayTime).
    * @property {string} [authorFont] CSS font-family value.
    * @property {number} [authorSize] Percentage of the normal text size (see YTCC_STYLIZE_SIZE).
    * @property {string} [authorStyle] Names from YTCC_TEXT_STYLES, separated by spaces.
@@ -136,12 +137,13 @@
    * One row of the Stylize dialog.
    * @typedef {Object} YTCC_StylizeField
    * @property {string} field Key in YTCC_Stylize.
-   * @property {"effect"|"font"|"size"|"style"|"color"|"emoji"} type Which controls the row shows.
+   * @property {"effect"|"time"|"font"|"size"|"style"|"color"|"emoji"} type Which controls the row shows.
    * @property {string} label Text shown next to the controls.
    * @property {string} hint Tooltip saying what the row changes.
    * @property {string} [defaultValue] Colors only: `#RRGGBBAA` the controls show when the field is unset.
    * @property {YTCC_SizeRange} [range] Sizes only: what the slider covers.
    * @property {number} [ink] Effect colors only: which one, from 0. The row shows while the chosen effect has it.
+   * @property {boolean} [effectOnly] The row is hidden until an effect is chosen.
    * @property {boolean} [plainOnly] The row is hidden while an effect is chosen.
    */
 
@@ -150,6 +152,7 @@
    * `[data-ytcc-effect="<key>"]` rule.
    * @typedef {Object} YTCC_AuthorEffect
    * @property {string} label Name in the list.
+   * @property {number} cycle Seconds one round of its animation takes.
    * @property {string[]} inks Default colors, up to three: `#RRGGBBAA`, or YTCC_THEME_INK.
    */
 
@@ -168,6 +171,16 @@
    * @typedef {Object} YTCC_StylizeSection
    * @property {string} title Section heading.
    * @property {YTCC_StylizeField[]} fields Its rows, in order.
+   */
+
+  /**
+   * When an author name's effect started and ends, in seconds on the
+   * performance.now() clock.
+   * @typedef {Object} YTCC_Play
+   * @property {string} effect
+   * @property {number} time The play time asked for; Infinity for always.
+   * @property {number} start
+   * @property {number} end
    */
 
   /**
@@ -626,8 +639,10 @@
      https://github.com/ckissi/colorion-text-effects
 
      One block per entry of YTCC_AUTHOR_EFFECTS, painted with --ytcc-ink-1
-     to --ytcc-ink-3. An effect plays for about 10 seconds, then rests on the
-     look of its own rule, so keyframes start and end there. Text is colored
+     to --ytcc-ink-3. An effect plays --ytcc-plays rounds of --ytcc-cycle
+     each, then rests on the look of its own rule, so keyframes start and end
+     there. Each effect needs its own keyframes: switching between two that
+     shared them wouldn't start the animation again. Text is colored
      with -webkit-text-fill-color: "color" also colors the verified badge
      inside the name, and has to be !important to beat YouTube's colors for
      owners, moderators and members, which would stop it from animating. */
@@ -676,11 +691,11 @@
   /* Aurora */
   [data-ytcc-effect="aurora"] {
     background-image: linear-gradient(90deg, var(--ytcc-ink-1), var(--ytcc-ink-2), var(--ytcc-ink-3), var(--ytcc-ink-2), var(--ytcc-ink-1));
-    animation: ytcc-effect-slide 5s linear 2;
+    animation: ytcc-effect-aurora var(--ytcc-cycle) linear var(--ytcc-plays, 1);
   }
 
   /* Moves a 200% wide background by exactly one repeat. */
-  @keyframes ytcc-effect-slide {
+  @keyframes ytcc-effect-aurora {
     from { background-position: 200% 0; }
     to { background-position: 0% 0; }
   }
@@ -688,7 +703,7 @@
   /* Iridescent */
   [data-ytcc-effect="iridescent"] {
     background-image: linear-gradient(90deg, var(--ytcc-ink-1), var(--ytcc-ink-2), var(--ytcc-ink-3), var(--ytcc-ink-2), var(--ytcc-ink-1));
-    animation: ytcc-effect-iridescent 5s linear 2;
+    animation: ytcc-effect-iridescent var(--ytcc-cycle) linear var(--ytcc-plays, 1);
   }
 
   @keyframes ytcc-effect-iridescent {
@@ -699,7 +714,7 @@
   /* Rainbow */
   [data-ytcc-effect="rainbow"] {
     background-image: repeating-linear-gradient(90deg, #ff3b3b 0%, #ff9416 8%, #dcb800 16%, #2fbf4a 25%, #1fa5ff 33%, #8a5cff 42%, #ff3b3b 50%);
-    animation: ytcc-effect-rainbow 2.5s linear 4;
+    animation: ytcc-effect-rainbow var(--ytcc-cycle) linear var(--ytcc-plays, 1);
   }
 
   @keyframes ytcc-effect-rainbow {
@@ -710,14 +725,19 @@
   /* Foil */
   [data-ytcc-effect="foil"] {
     background-image: linear-gradient(90deg, var(--ytcc-ink-3) 0%, var(--ytcc-ink-1) 10%, var(--ytcc-ink-2) 16%, var(--ytcc-ink-1) 23%, var(--ytcc-ink-3) 33%, var(--ytcc-ink-1) 42%, var(--ytcc-ink-1) 58%, var(--ytcc-ink-2) 68%, var(--ytcc-ink-1) 76%, var(--ytcc-ink-3) 100%);
-    animation: ytcc-effect-slide 5s ease-in-out 2;
+    animation: ytcc-effect-foil var(--ytcc-cycle) ease-in-out var(--ytcc-plays, 1);
+  }
+
+  @keyframes ytcc-effect-foil {
+    from { background-position: 200% 0; }
+    to { background-position: 0% 0; }
   }
 
   /* Starlight */
   [data-ytcc-effect="starlight"] {
     background-image: linear-gradient(90deg, var(--ytcc-ink-1), var(--ytcc-ink-2) 50%, var(--ytcc-ink-1));
     filter: drop-shadow(0 0 2px color-mix(in srgb, var(--ytcc-ink-2) 45%, transparent));
-    animation: ytcc-effect-starlight 3.4s linear 3;
+    animation: ytcc-effect-starlight var(--ytcc-cycle) linear var(--ytcc-plays, 1);
   }
 
   @keyframes ytcc-effect-starlight {
@@ -731,7 +751,7 @@
     --ytcc-dim: color-mix(in srgb, var(--ytcc-ink-1) 60%, transparent);
     background-image: linear-gradient(90deg, var(--ytcc-dim) 38%, var(--ytcc-ink-2) 50%, var(--ytcc-dim) 62%);
     background-size: 300% 100%;
-    animation: ytcc-effect-shimmer 2.5s linear 4;
+    animation: ytcc-effect-shimmer var(--ytcc-cycle) linear var(--ytcc-plays, 1);
   }
 
   @keyframes ytcc-effect-shimmer {
@@ -746,7 +766,7 @@
       radial-gradient(circle at 50% 50%, var(--ytcc-ink-2) 10px, transparent 11px),
       linear-gradient(var(--ytcc-ink-3), var(--ytcc-ink-3));
     background-size: 41px 22px, 58px 28px, auto;
-    animation: ytcc-effect-lava 5s linear 2;
+    animation: ytcc-effect-lava var(--ytcc-cycle) linear var(--ytcc-plays, 1);
   }
 
   @keyframes ytcc-effect-lava {
@@ -757,7 +777,7 @@
   /* Ember */
   [data-ytcc-effect="ember"] {
     text-shadow: 0 -1px 2px var(--ytcc-ink-2), 0 -2px 5px var(--ytcc-ink-3);
-    animation: ytcc-effect-ember 1.7s ease-in-out 6;
+    animation: ytcc-effect-ember var(--ytcc-cycle) ease-in-out var(--ytcc-plays, 1);
   }
 
   @keyframes ytcc-effect-ember {
@@ -771,7 +791,7 @@
     --ytcc-split-a: color-mix(in srgb, var(--ytcc-ink-2) 60%, transparent);
     --ytcc-split-b: color-mix(in srgb, var(--ytcc-ink-3) 60%, transparent);
     text-shadow: -1px 0 var(--ytcc-split-a), 1px 0 var(--ytcc-split-b);
-    animation: ytcc-effect-glitch 2.5s steps(1) 4;
+    animation: ytcc-effect-glitch var(--ytcc-cycle) steps(1) var(--ytcc-plays, 1);
   }
 
   @keyframes ytcc-effect-glitch {
@@ -786,7 +806,7 @@
   /* Prism */
   [data-ytcc-effect="prism"] {
     text-shadow: -1px 0 var(--ytcc-ink-2), 1px 0 var(--ytcc-ink-3);
-    animation: ytcc-effect-prism 3.3s ease-in-out 3;
+    animation: ytcc-effect-prism var(--ytcc-cycle) ease-in-out var(--ytcc-plays, 1);
   }
 
   @keyframes ytcc-effect-prism {
@@ -795,7 +815,7 @@
 
   /* Jitter */
   [data-ytcc-effect="jitter"] {
-    animation: ytcc-effect-jitter 2s steps(1) 5;
+    animation: ytcc-effect-jitter var(--ytcc-cycle) steps(1) var(--ytcc-plays, 1);
   }
 
   @keyframes ytcc-effect-jitter {
@@ -811,7 +831,7 @@
   /* Electric */
   [data-ytcc-effect="electric"] {
     text-shadow: 0 0 3px color-mix(in srgb, var(--ytcc-ink-3) 50%, transparent);
-    animation: ytcc-effect-electric 2.5s steps(1) 4;
+    animation: ytcc-effect-electric var(--ytcc-cycle) steps(1) var(--ytcc-plays, 1);
   }
 
   @keyframes ytcc-effect-electric {
@@ -826,7 +846,7 @@
   [data-ytcc-effect="paper"] {
     text-shadow: 1px 1px var(--ytcc-ink-3), 2px 2px var(--ytcc-ink-2);
     transform: rotate(-1.5deg);
-    animation: ytcc-effect-paper 3.4s ease-in-out 3;
+    animation: ytcc-effect-paper var(--ytcc-cycle) ease-in-out var(--ytcc-plays, 1);
   }
 
   @keyframes ytcc-effect-paper {
@@ -2104,19 +2124,19 @@
    * @type {Object<string, YTCC_AuthorEffect>}
    */
   const YTCC_AUTHOR_EFFECTS = {
-    aurora: { label: "Aurora", inks: ["#FF4FB8FF", "#9B6DFFFF", "#23BFE8FF"] },
-    iridescent: { label: "Iridescent", inks: ["#3FC8F5FF", "#9B82FFFF", "#FF6FD0FF"] },
-    rainbow: { label: "Rainbow", inks: [] },
-    foil: { label: "Foil", inks: ["#D9A227FF", "#FFE9A0FF", "#9A6410FF"] },
-    starlight: { label: "Starlight", inks: [YTCC_THEME_INK, "#23BFE8FF"] },
-    shimmer: { label: "Shimmer", inks: [YTCC_THEME_INK, YTCC_THEME_INK] },
-    lava: { label: "Lava", inks: ["#FFC400FF", "#FF6A00FF", "#E0115FFF"] },
-    ember: { label: "Ember", inks: [YTCC_THEME_INK, "#FF6D00FF", "#DD2C00FF"] },
-    glitch: { label: "Glitch", inks: [YTCC_THEME_INK, "#FF4FB8FF", "#23BFE8FF"] },
-    prism: { label: "Prism", inks: [YTCC_THEME_INK, "#FF4FB8FF", "#23BFE8FF"] },
-    jitter: { label: "Jitter", inks: [YTCC_THEME_INK] },
-    electric: { label: "Electric", inks: [YTCC_THEME_INK, "#B48CFFFF", "#23BFE8FF"] },
-    paper: { label: "Paper", inks: [YTCC_THEME_INK, "#FF4FB8FF", "#23BFE8FF"] }
+    aurora: { label: "Aurora", cycle: 5, inks: ["#FF4FB8FF", "#9B6DFFFF", "#23BFE8FF"] },
+    iridescent: { label: "Iridescent", cycle: 5, inks: ["#3FC8F5FF", "#9B82FFFF", "#FF6FD0FF"] },
+    rainbow: { label: "Rainbow", cycle: 2.5, inks: [] },
+    foil: { label: "Foil", cycle: 5, inks: ["#D9A227FF", "#FFE9A0FF", "#9A6410FF"] },
+    starlight: { label: "Starlight", cycle: 3.4, inks: [YTCC_THEME_INK, "#23BFE8FF"] },
+    shimmer: { label: "Shimmer", cycle: 2.5, inks: [YTCC_THEME_INK, YTCC_THEME_INK] },
+    lava: { label: "Lava", cycle: 5, inks: ["#FFC400FF", "#FF6A00FF", "#E0115FFF"] },
+    ember: { label: "Ember", cycle: 1.7, inks: [YTCC_THEME_INK, "#FF6D00FF", "#DD2C00FF"] },
+    glitch: { label: "Glitch", cycle: 2.5, inks: [YTCC_THEME_INK, "#FF4FB8FF", "#23BFE8FF"] },
+    prism: { label: "Prism", cycle: 3.3, inks: [YTCC_THEME_INK, "#FF4FB8FF", "#23BFE8FF"] },
+    jitter: { label: "Jitter", cycle: 2, inks: [YTCC_THEME_INK] },
+    electric: { label: "Electric", cycle: 2.5, inks: [YTCC_THEME_INK, "#B48CFFFF", "#23BFE8FF"] },
+    paper: { label: "Paper", cycle: 3.4, inks: [YTCC_THEME_INK, "#FF4FB8FF", "#23BFE8FF"] }
   };
 
   /**
@@ -2149,6 +2169,98 @@
   }
 
   /**
+   * Range of the "Animate" row, in seconds. One step past `max` is "Always".
+   * @type {YTCC_SizeRange}
+   */
+  const YTCC_PLAY_TIME = { min: 0, max: 60, step: 5, normal: 10, unit: "s" };
+
+  /**
+   * How many author names may animate at once. Past that, the ones that
+   * started first come to rest, so a busy chat stays calm and light.
+   * @type {number}
+   */
+  const YTCC_MAX_PLAYING = 10;
+
+  /**
+   * A stored play time, checked: an imported file can hold anything.
+   * @param {any} value
+   * @returns {number} Seconds; Infinity for "always".
+   */
+  function ytcc_readPlayTime(value) {
+    if (value === "always") return Infinity;
+    const { min, max, normal } = YTCC_PLAY_TIME;
+    return typeof value === "number" && value >= min && value <= max ? value : normal;
+  }
+
+  /**
+   * The effect each author name is playing or has played.
+   * @type {WeakMap<HTMLElement, YTCC_Play>}
+   */
+  const ytcc_plays = new WeakMap();
+
+  /**
+   * The author names animating now, in the order they started. Ones that
+   * have finished are only cleared out when the next one starts.
+   * @type {Set<HTMLElement>}
+   */
+  const ytcc_playing = new Set();
+
+  /**
+   * Sets how many rounds of its effect an author name plays in all. Only
+   * whole rounds end on the effect's still look, without a jump.
+   * @param {HTMLElement} el
+   * @param {YTCC_Play} play Its `end` is brought up to date.
+   * @param {number} rounds
+   * @returns {void}
+   */
+  function ytcc_setRounds(el, play, rounds) {
+    play.end = play.start + rounds * YTCC_AUTHOR_EFFECTS[play.effect].cycle;
+    el.style.setProperty("--ytcc-plays", rounds === Infinity ? "infinite" : String(rounds));
+  }
+
+  /**
+   * Plays an author name's effect for a while, and brings the oldest ones to
+   * rest when too many are playing. Hovering a message always plays it (see
+   * the stylesheet).
+   * @param {HTMLElement} el The author name.
+   * @param {string} effect From ytcc_readEffect; empty for none.
+   * @param {number} time From ytcc_readPlayTime.
+   * @returns {void}
+   */
+  function ytcc_playEffect(el, effect, time) {
+    const last = ytcc_plays.get(el);
+    if (!effect) {
+      ytcc_plays.delete(el);
+      ytcc_playing.delete(el);
+      el.style.removeProperty("--ytcc-plays");
+      return;
+    }
+    // Other style changes leave a name playing, or resting, as it was.
+    if (last && last.effect === effect && last.time === time) return;
+
+    const now = performance.now() / 1000;
+    const { cycle } = YTCC_AUTHOR_EFFECTS[effect];
+    const start = last && last.effect === effect ? last.start : now;
+    const play = { effect, time, start, end: start };
+    ytcc_plays.set(el, play);
+    ytcc_setRounds(el, play, time && Math.max(1, Math.round(time / cycle)));
+
+    ytcc_playing.delete(el);
+    ytcc_playing.add(el);
+    ytcc_playing.forEach((name) => {
+      if (!name.isConnected || ytcc_plays.get(name).end <= now) ytcc_playing.delete(name);
+    });
+    for (const name of ytcc_playing) {
+      if (ytcc_playing.size <= YTCC_MAX_PLAYING) break;
+      const oldest = ytcc_plays.get(name);
+      // Finish the round it is in, or skip it all if it has only just been added.
+      const rounds = (now - oldest.start) / YTCC_AUTHOR_EFFECTS[oldest.effect].cycle;
+      ytcc_setRounds(name, oldest, Math.ceil(Math.max(0, rounds - 0.02)));
+      ytcc_playing.delete(name);
+    }
+  }
+
+  /**
    * Puts an effect on an element, or takes it off.
    * @param {HTMLElement} el The author name, or a preview in the Stylize dialog.
    * @param {string} effect From ytcc_readEffect; empty for none.
@@ -2160,6 +2272,7 @@
       const ink = effect ? ytcc_readInk(effect, index, style[`authorInk${index + 1}`]) : "";
       el.style.setProperty(`--ytcc-ink-${index + 1}`, ink || "");
     }
+    el.style.setProperty("--ytcc-cycle", effect ? `${YTCC_AUTHOR_EFFECTS[effect].cycle}s` : "");
     if (effect) el.dataset.ytccEffect = effect;
     else delete el.dataset.ytccEffect;
   }
@@ -2290,6 +2403,7 @@
       // A bold name stays bold inside the chip.
       if (metrics && !authorEl.style.fontWeight) authorEl.style.fontWeight = metrics.fontWeight;
       ytcc_applyEffect(authorEl, effect, style);
+      ytcc_playEffect(authorEl, effect, ytcc_readPlayTime(style.authorEffectTime));
     }
 
     ytcc_applyChip(node, ytcc_readEmoji(style.authorChip));
@@ -3543,7 +3657,7 @@
   // ----- Stylize dialog -----
   // Two sections, described by YTCC_STYLIZE_SECTIONS: "Author" changes the
   // author name, "Chat" the message. Choosing a "Special" effect swaps the
-  // author's color and highlight rows for that effect's colors. Each row has its own clear ("x")
+  // author's color and highlight rows for that effect's colors and play time. Each row has its own clear ("x")
   // button. Every color includes an alpha slider alongside the native color
   // swatch, since <input type="color"> alone has no alpha support.
 
@@ -3559,6 +3673,7 @@
         { field: "authorInk1", type: "color", label: "Ink", hint: "Main color of the effect", ink: 0 },
         { field: "authorInk2", type: "color", label: "Ink 2", hint: "Second color of the effect", ink: 1 },
         { field: "authorInk3", type: "color", label: "Ink 3", hint: "Third color of the effect", ink: 2 },
+        { field: "authorEffectTime", type: "time", label: "Animate", hint: "About how long the effect plays when a message arrives; hovering the message plays it again", effectOnly: true },
         { field: "authorFont", type: "font", label: "Font", hint: "Font of the author name" },
         { field: "authorSize", type: "size", label: "Size", hint: "Text size of the author name", range: YTCC_STYLIZE_SIZE },
         { field: "authorStyle", type: "style", label: "Style", hint: "Text style of the author name" },
@@ -3611,6 +3726,10 @@
     size: (name, { range }) => `
           <input type="range" class="ytcc-stylize-size" min="${range.min}" max="${range.max}"
                  step="${range.step}" aria-label="${name}">
+          <span class="ytcc-stylize-size-value"></span>`,
+    time: (name) => `
+          <input type="range" class="ytcc-stylize-size" min="${YTCC_PLAY_TIME.min}" max="${YTCC_PLAY_TIME.max + YTCC_PLAY_TIME.step}"
+                 step="${YTCC_PLAY_TIME.step}" aria-label="${name}">
           <span class="ytcc-stylize-size-value"></span>`,
     style: (name) => Object.entries(YTCC_TEXT_STYLES).map(([style, { button, property, value }]) => `
           <button type="button" class="ytcc-stylize-toggle" data-style="${style}" aria-pressed="false"
@@ -3772,6 +3891,38 @@
         const size = ytcc_readSize(value, range);
         input.value = String(size);
         readout.textContent = `${size}${range.unit}`;
+      }
+    };
+  }
+
+  /**
+   * Wires the "Animate" row: a slider of seconds, with "Always" at its end.
+   * @param {HTMLElement} row
+   * @param {(value: any) => void} save Saves the row's value; an empty one unsets it.
+   * @returns {YTCC_StylizeControl}
+   */
+  function ytcc_wireTimeRow(row, save) {
+    const input = /** @type {HTMLInputElement} */ (row.querySelector(".ytcc-stylize-size"));
+    const readout = row.querySelector(".ytcc-stylize-size-value");
+    const { max, normal, unit } = YTCC_PLAY_TIME;
+
+    function showReadout() {
+      const time = Number(input.value);
+      readout.textContent = time > max ? "Always" : `${time}${unit}`;
+      input.setAttribute("aria-valuetext", readout.textContent);
+    }
+
+    input.addEventListener("input", () => {
+      const time = Number(input.value);
+      showReadout();
+      save(time > max ? "always" : time === normal ? undefined : time);
+    });
+
+    return {
+      show(value) {
+        // "Always" is past the end of the slider, which stops at its last step.
+        input.value = String(Math.min(ytcc_readPlayTime(value), Number(input.max)));
+        showReadout();
       }
     };
   }
@@ -4027,6 +4178,7 @@
     effect: ytcc_wireEffectRow,
     font: ytcc_wireFontRow,
     size: ytcc_wireSizeRow,
+    time: ytcc_wireTimeRow,
     style: ytcc_wireStyleRow,
     color: ytcc_wireColorRow,
     emoji: ytcc_wireEmojiRow
@@ -4082,7 +4234,7 @@
       ytcc_mutateStylize((styles) => {
         const style = styles[key] || {};
         Object.entries(values).forEach(([field, value]) => {
-          if (value) style[field] = value;
+          if (value || value === 0) style[field] = value;
           else delete style[field];
         });
         if (Object.keys(style).length > 0) styles[key] = style;
@@ -4127,14 +4279,14 @@
     }
 
     /**
-     * Shows only the rows that apply: an effect's colors, or the author's
+     * Shows only the rows that apply: an effect's colors and time, or the author's
      * color and highlight when there is no effect.
      * @returns {void}
      */
     function updateVisibility() {
-      rows.forEach(({ info: { ink, plainOnly }, element }) => {
+      rows.forEach(({ info: { ink, effectOnly, plainOnly }, element }) => {
         if (ink !== undefined) element.hidden = !effect || ink >= YTCC_AUTHOR_EFFECTS[effect].inks.length;
-        else element.hidden = !!plainOnly && !!effect;
+        else element.hidden = effect ? !!plainOnly : !!effectOnly;
       });
     }
 

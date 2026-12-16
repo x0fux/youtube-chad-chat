@@ -88,7 +88,8 @@ This works on your own name too, if you want your own messages to stand out.
 Aurora, Iridescent, Rainbow, Foil, Starlight, Shimmer, Lava, Ember, Glitch, Prism, Jitter, Electric and Paper.
 
 - An effect replaces the name's Color and Highlight with up to three **Ink** colors. Your color and highlight are kept, and come back when you pick **None**. Font, Size and Style still apply.
-- Names animate for about 10 seconds when a message arrives, then stay still. Hover the message to play the effect again.
+- Names animate for about 10 seconds when a message arrives, then stay still. **Animate** changes that for each person, from 0 to 60 seconds or **Always**. Hover a message to play its effect again.
+- At most 10 names animate at once, so busy chats stay readable. When there are more, the oldest ones come to rest.
 - If your system is set to reduce motion, names don't animate.
 
 The effects are adapted from [CSS Text Effects](https://github.com/ckissi/colorion-text-effects) by Colorion (MIT).
