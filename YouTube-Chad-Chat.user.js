@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.4.0
+// @version         1.4.1
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -41,7 +41,7 @@
     }
   }
 
-  const YTCC_VERSION = "1.4.0";
+  const YTCC_VERSION = "1.4.1";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -462,7 +462,8 @@
   }
 
   [data-ytcc-effect].owner {
-    padding: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
   }
 
   yt-live-chat-text-message-renderer:hover [data-ytcc-effect],
@@ -476,7 +477,9 @@
     }
   }
 
-  /* Gradient effects: the background shows through the letters. */
+  /* Gradient effects: the background shows through the letters. Large text is
+     taller than its line, so the padding makes the background cover tails and
+     underlines too, and the margin takes that height back. */
   [data-ytcc-effect="aurora"],
   [data-ytcc-effect="iridescent"],
   [data-ytcc-effect="rainbow"],
@@ -484,6 +487,9 @@
   [data-ytcc-effect="starlight"],
   [data-ytcc-effect="shimmer"],
   [data-ytcc-effect="lava"] {
+    margin: -0.35em 0;
+    padding-top: 0.35em !important;
+    padding-bottom: 0.35em !important;
     background-size: 200% 100%;
     -webkit-background-clip: text;
     background-clip: text;
@@ -1582,9 +1588,9 @@
     const authorEl = (node.querySelector("#author-name"));
     const messageEl = (node.querySelector("#message"));
 
-    // An effect replaces the author's other text options.
+    // An effect has its own colors.
     const effect = ytcc_readEffect(style.authorEffect);
-    ytcc_applyTextStyle(authorEl, effect ? {} : style, "author");
+    ytcc_applyTextStyle(authorEl, effect ? { ...style, authorColor: "" } : style, "author");
     ytcc_applyTextStyle(messageEl, style, "chat");
 
     if (authorEl) {
@@ -2476,8 +2482,7 @@
   // ----- Stylize dialog -----
   // Two sections, described by YTCC_STYLIZE_SECTIONS: "Author" changes the
   // author name, "Chat" the message. Choosing a "Special" effect swaps the
-  // author's font, size, style, color and highlight rows for that effect's
-  // colors. Each row has its own clear ("x")
+  // author's color and highlight rows for that effect's colors. Each row has its own clear ("x")
   // button. Every color includes an alpha slider alongside the native color
   // swatch, since <input type="color"> alone has no alpha support.
 
@@ -2485,13 +2490,13 @@
     {
       title: "Author",
       fields: [
-        { field: "authorEffect", type: "effect", label: "Special", hint: "Special effect for the author name; replaces its other text options" },
+        { field: "authorEffect", type: "effect", label: "Special", hint: "Special effect for the author name; replaces its color and highlight" },
         { field: "authorInk1", type: "color", label: "Ink", hint: "Main color of the effect", ink: 0 },
         { field: "authorInk2", type: "color", label: "Ink 2", hint: "Second color of the effect", ink: 1 },
         { field: "authorInk3", type: "color", label: "Ink 3", hint: "Third color of the effect", ink: 2 },
-        { field: "authorFont", type: "font", label: "Font", hint: "Font of the author name", plainOnly: true },
-        { field: "authorSize", type: "size", label: "Size", hint: "Text size of the author name", range: YTCC_STYLIZE_SIZE, plainOnly: true },
-        { field: "authorStyle", type: "style", label: "Style", hint: "Text style of the author name", plainOnly: true },
+        { field: "authorFont", type: "font", label: "Font", hint: "Font of the author name" },
+        { field: "authorSize", type: "size", label: "Size", hint: "Text size of the author name", range: YTCC_STYLIZE_SIZE },
+        { field: "authorStyle", type: "style", label: "Style", hint: "Text style of the author name" },
         { field: "authorColor", type: "color", label: "Color", hint: "Text color of the author name", defaultValue: "#FFFFFFB3", plainOnly: true },
         { field: "authorHighlight", type: "color", label: "Highlight", hint: "Background of the author name", defaultValue: "#00000000", plainOnly: true },
         { field: "authorChip", type: "emoji", label: "Chip", hint: "Emoji shown after the author's badges" }

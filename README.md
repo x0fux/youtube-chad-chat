@@ -87,7 +87,7 @@ This works on your own name too, if you want your own messages to stand out.
 
 Aurora, Iridescent, Rainbow, Foil, Starlight, Shimmer, Lava, Ember, Glitch, Prism, Jitter, Electric and Paper.
 
-- An effect replaces the name's Font, Size, Style, Color and Highlight with up to three **Ink** colors. Your other choices are kept, and come back when you pick **None**.
+- An effect replaces the name's Color and Highlight with up to three **Ink** colors. Your color and highlight are kept, and come back when you pick **None**. Font, Size and Style still apply.
 - Names animate for about 10 seconds when a message arrives, then stay still. Hover the message to play the effect again.
 - If your system is set to reduce motion, names don't animate.
 
