@@ -88,8 +88,8 @@ This works on your own name too, if you want your own messages to stand out.
 Aurora, Iridescent, Rainbow, Foil, Starlight, Shimmer, Lava, Ember, Glitch, Prism, Jitter, Electric and Paper.
 
 - An effect replaces the name's Color and Highlight with up to three **Ink** colors. Your color and highlight are kept, and come back when you pick **None**. Font, Size and Style still apply.
-- Names animate for about 10 seconds when a message arrives, then stay still. **Animate** changes that for each person, from 0 to 60 seconds or **Always**. Hover a message to play its effect again.
-- At most 10 names animate at once, so busy chats stay readable. When there are more, the oldest ones come to rest.
+- Names animate for about 30 seconds when a message arrives, then stay still. **Animate** changes that for each person, from 0 to 60 seconds or **Always**. Hover a message to play its effect again.
+- At most 20 names animate at once, so busy chats stay readable. When there are more, the oldest ones come to rest. Change this with **Max animations** in the [settings](#settings).
 - If your system is set to reduce motion, names don't animate.
 
 The effects are adapted from [CSS Text Effects](https://github.com/ckissi/colorion-text-effects) by Colorion (MIT).
@@ -115,6 +115,7 @@ Click the **Chad Chat** button in the chat header. Changes are saved right away.
 | Click-to-mention | On | Click a name to mention that person |
 | Spam send | On | Hold Option/Alt while sending to keep your text |
 | Segmented chats | On | Send messages over the character limit in parts |
+| Max animations | 20 | How many names with a [special effect](#special-effects) can animate at once, from 0 to 50 |
 | Track history | Off | Record where and when people chat |
 | Notify on mention | Off | Show a desktop notification when you're mentioned |
 | Match mention (regex) | Your handle | What counts as a mention of you |

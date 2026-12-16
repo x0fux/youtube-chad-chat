@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.5.0
+// @version         1.4.2
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -41,7 +41,7 @@
     }
   }
 
-  const YTCC_VERSION = "1.5.0";
+  const YTCC_VERSION = "1.4.2";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -274,6 +274,18 @@
   .ytcc-setting-row-disabled input[type="checkbox"] {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  .ytcc-setting-range {
+    flex: 1;
+    min-width: 70px;
+    cursor: pointer;
+  }
+
+  .ytcc-setting-range-value {
+    min-width: 16px;
+    text-align: right;
+    color: var(--ytcc-text-secondary);
   }
 
   .ytcc-setting-row-text {
@@ -925,6 +937,7 @@
     clickToMention: true,
     spamSend: true,
     segmentedChats: true,
+    maxAnimations: 20,
     trackHistory: false,
     notifyOnMention: false,
     mentionRegex: ""
@@ -1513,14 +1526,16 @@
     return fallback && /^#[0-9a-f]{8}$/i.test(value) ? value : fallback;
   }
 
-  const YTCC_PLAY_TIME = { min: 0, max: 60, step: 5, normal: 10, unit: "s" };
+  const YTCC_PLAY_TIME = { min: 0, max: 60, step: 5, normal: 30, unit: "s" };
 
-  const YTCC_MAX_PLAYING = 10;
+  const YTCC_MAX_ANIMATIONS = { min: 0, max: 50, step: 5, normal: YTCC_DEFAULT_SETTINGS.maxAnimations, unit: "" };
+
+  function ytcc_readNumber(value, { min, max, normal }) {
+    return typeof value === "number" && value >= min && value <= max ? value : normal;
+  }
 
   function ytcc_readPlayTime(value) {
-    if (value === "always") return Infinity;
-    const { min, max, normal } = YTCC_PLAY_TIME;
-    return typeof value === "number" && value >= min && value <= max ? value : normal;
+    return value === "always" ? Infinity : ytcc_readNumber(value, YTCC_PLAY_TIME);
   }
 
   const ytcc_plays = new WeakMap();
@@ -1530,6 +1545,22 @@
   function ytcc_setRounds(el, play, rounds) {
     play.end = play.start + rounds * YTCC_AUTHOR_EFFECTS[play.effect].cycle;
     el.style.setProperty("--ytcc-plays", rounds === Infinity ? "infinite" : String(rounds));
+  }
+
+  function ytcc_limitPlaying() {
+    const now = performance.now() / 1000;
+    const limit = ytcc_readNumber(ytcc_loadSettings().maxAnimations, YTCC_MAX_ANIMATIONS);
+    ytcc_playing.forEach((name) => {
+      if (!name.isConnected || ytcc_plays.get(name).end <= now) ytcc_playing.delete(name);
+    });
+    for (const name of ytcc_playing) {
+      if (ytcc_playing.size <= limit) break;
+      const oldest = ytcc_plays.get(name);
+      // Finish the round it is in, or skip it all if it has only just been added.
+      const rounds = (now - oldest.start) / YTCC_AUTHOR_EFFECTS[oldest.effect].cycle;
+      ytcc_setRounds(name, oldest, Math.ceil(Math.max(0, rounds - 0.02)));
+      ytcc_playing.delete(name);
+    }
   }
 
   function ytcc_playEffect(el, effect, time) {
@@ -1552,17 +1583,7 @@
 
     ytcc_playing.delete(el);
     ytcc_playing.add(el);
-    ytcc_playing.forEach((name) => {
-      if (!name.isConnected || ytcc_plays.get(name).end <= now) ytcc_playing.delete(name);
-    });
-    for (const name of ytcc_playing) {
-      if (ytcc_playing.size <= YTCC_MAX_PLAYING) break;
-      const oldest = ytcc_plays.get(name);
-      // Finish the round it is in, or skip it all if it has only just been added.
-      const rounds = (now - oldest.start) / YTCC_AUTHOR_EFFECTS[oldest.effect].cycle;
-      ytcc_setRounds(name, oldest, Math.ceil(Math.max(0, rounds - 0.02)));
-      ytcc_playing.delete(name);
-    }
+    ytcc_limitPlaying();
   }
 
   function ytcc_applyEffect(el, effect, style = {}) {
@@ -3170,6 +3191,12 @@
           <input type="checkbox" class="ytcc-setting-checkbox" data-setting="segmentedChats" ${settings.segmentedChats ? "checked" : ""}>
           <span>Segmented chats</span>
         </label>
+        <label class="ytcc-setting-row" title="How many author names with a Special effect can animate at once (hovering a chat always plays its effect)">
+          <span>Max animations</span>
+          <input type="range" class="ytcc-setting-range" data-setting="maxAnimations" min="${YTCC_MAX_ANIMATIONS.min}"
+                 max="${YTCC_MAX_ANIMATIONS.max}" step="${YTCC_MAX_ANIMATIONS.step}">
+          <span class="ytcc-setting-range-value"></span>
+        </label>
         <label class="ytcc-setting-row" title="Keep track of each chatter's most recent chats on each channel">
           <input type="checkbox" class="ytcc-setting-checkbox" data-setting="trackHistory" ${settings.trackHistory ? "checked" : ""}>
           <span>Track history</span>
@@ -3220,6 +3247,16 @@
       });
     });
 
+    const maxInput = (dialog.querySelector(".ytcc-setting-range"));
+    ytcc_showMaxAnimations(dialog, settings.maxAnimations);
+    maxInput.addEventListener("input", () => {
+      const maxAnimations = Number(maxInput.value);
+      ytcc_showMaxAnimations(dialog, maxAnimations);
+      ytcc_mutateSettings((settings) => {
+        settings.maxAnimations = maxAnimations;
+      }).then(ytcc_limitPlaying).catch((e) => console.warn("YTCC: failed to save settings.", e));
+    });
+
     dialog.querySelectorAll(".ytcc-setting-text").forEach((input) => {
       input.addEventListener("input", () => {
         ytcc_mutateSettings((settings) => {
@@ -3239,12 +3276,20 @@
     dialog.querySelector(".ytcc-import-btn").addEventListener("click", () => ytcc_importSettings(dialog));
   }
 
+  function ytcc_showMaxAnimations(dialog, value) {
+    const input = (dialog.querySelector(".ytcc-setting-range"));
+    input.value = String(ytcc_readNumber(value, YTCC_MAX_ANIMATIONS));
+    dialog.querySelector(".ytcc-setting-range-value").textContent = input.value;
+  }
+
   function ytcc_refreshSettingsDialog(dialog, settings) {
     dialog.querySelectorAll(".ytcc-setting-checkbox").forEach((checkbox) => {
       checkbox.checked = !!settings[checkbox.dataset.setting];
     });
     const regexInput = dialog.querySelector('[data-setting="mentionRegex"]');
     if (regexInput) regexInput.value = settings.mentionRegex || "";
+    ytcc_showMaxAnimations(dialog, settings.maxAnimations);
+    ytcc_limitPlaying();
     ytcc_applyAlternateRows(settings.alternateRows);
     ytcc_updateSendButton();
   }
