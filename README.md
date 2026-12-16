@@ -71,6 +71,7 @@ Make the people you care about stand out. Right-click a name and choose **Styliz
 
 | Option | Author (the name) | Chat (the message) |
 |---|---|---|
+| **Special** | An effect for the name, in your choice of colors. See [Special effects](#special-effects) | – |
 | **Font** | Any font installed on your computer, or a generic one from the list | Same |
 | **Size** | 50% to 200% | Same |
 | **Style** | Bold, italic, underline and strikethrough, in any combination | Same |
@@ -81,6 +82,16 @@ Make the people you care about stand out. Right-click a name and choose **Styliz
 | **Mark size** | – | Width of the mark, 4px to 16px. To show the mark, raise the opacity next to its color |
 
 This works on your own name too, if you want your own messages to stand out.
+
+#### Special effects
+
+Aurora, Iridescent, Rainbow, Foil, Starlight, Shimmer, Lava, Ember, Glitch, Prism, Jitter, Electric and Paper.
+
+- An effect replaces the name's Font, Size, Style, Color and Highlight with up to three **Ink** colors. Your other choices are kept, and come back when you pick **None**.
+- Names animate for about 10 seconds when a message arrives, then stay still. Hover the message to play the effect again.
+- If your system is set to reduce motion, names don't animate.
+
+The effects are adapted from [CSS Text Effects](https://github.com/ckissi/colorion-text-effects) by Colorion (MIT).
 
 Changes are saved and shown as you make them. The ✕ next to an option clears just that option, and **Clear all** puts everything back to YouTube's look.
 

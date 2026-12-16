@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.3.1
+// @version         1.4.0
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -41,7 +41,7 @@
     }
   }
 
-  const YTCC_VERSION = "1.3.1";
+  const YTCC_VERSION = "1.4.0";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -337,6 +337,10 @@
     gap: 12px;
   }
 
+  .ytcc-stylize-row[hidden] {
+    display: none;
+  }
+
   .ytcc-stylize-row-controls {
     display: flex;
     align-items: center;
@@ -413,6 +417,237 @@
 
   .ytcc-font-option:hover {
     background: rgba(128, 128, 128, 0.2);
+  }
+
+  .ytcc-effect-button {
+    width: 150px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ytcc-effect-options {
+    max-height: 200px;
+  }
+
+  .ytcc-effect-option {
+    display: block;
+    width: 100%;
+    border: none;
+    background: none;
+    color: var(--ytcc-text);
+    font-family: inherit;
+    font-weight: 500;
+    text-align: left;
+  }
+
+  .ytcc-effect-option[aria-selected="true"] {
+    background: rgba(128, 128, 128, 0.3);
+  }
+
+  /* ----- Author effects ----- */
+  /* Adapted for chat-sized text from CSS Text Effects by Colorion (MIT),
+     https://github.com/ckissi/colorion-text-effects
+
+     One block per entry of YTCC_AUTHOR_EFFECTS, painted with --ytcc-ink-1
+     to --ytcc-ink-3. An effect plays for about 10 seconds, then rests on the
+     look of its own rule, so keyframes start and end there. Text is colored
+     with -webkit-text-fill-color: "color" also colors the verified badge
+     inside the name, and has to be !important to beat YouTube's colors for
+     owners, moderators and members, which would stop it from animating. */
+  [data-ytcc-effect] {
+    display: inline-block;
+    color: var(--ytcc-ink-1, var(--ytcc-text)) !important;
+    background-color: transparent !important;
+    -webkit-text-fill-color: var(--ytcc-ink-1, var(--ytcc-text));
+  }
+
+  [data-ytcc-effect].owner {
+    padding: 0 !important;
+  }
+
+  yt-live-chat-text-message-renderer:hover [data-ytcc-effect],
+  .ytcc-effect-option [data-ytcc-effect] {
+    animation-iteration-count: infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-ytcc-effect] {
+      animation: none !important;
+    }
+  }
+
+  /* Gradient effects: the background shows through the letters. */
+  [data-ytcc-effect="aurora"],
+  [data-ytcc-effect="iridescent"],
+  [data-ytcc-effect="rainbow"],
+  [data-ytcc-effect="foil"],
+  [data-ytcc-effect="starlight"],
+  [data-ytcc-effect="shimmer"],
+  [data-ytcc-effect="lava"] {
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* Aurora */
+  [data-ytcc-effect="aurora"] {
+    background-image: linear-gradient(90deg, var(--ytcc-ink-1), var(--ytcc-ink-2), var(--ytcc-ink-3), var(--ytcc-ink-2), var(--ytcc-ink-1));
+    animation: ytcc-effect-slide 5s linear 2;
+  }
+
+  /* Moves a 200% wide background by exactly one repeat. */
+  @keyframes ytcc-effect-slide {
+    from { background-position: 200% 0; }
+    to { background-position: 0% 0; }
+  }
+
+  /* Iridescent */
+  [data-ytcc-effect="iridescent"] {
+    background-image: linear-gradient(90deg, var(--ytcc-ink-1), var(--ytcc-ink-2), var(--ytcc-ink-3), var(--ytcc-ink-2), var(--ytcc-ink-1));
+    animation: ytcc-effect-iridescent 5s linear 2;
+  }
+
+  @keyframes ytcc-effect-iridescent {
+    from { background-position: 200% 0; filter: hue-rotate(0deg); }
+    to { background-position: 0% 0; filter: hue-rotate(360deg); }
+  }
+
+  /* Rainbow */
+  [data-ytcc-effect="rainbow"] {
+    background-image: repeating-linear-gradient(90deg, #ff3b3b 0%, #ff9416 8%, #dcb800 16%, #2fbf4a 25%, #1fa5ff 33%, #8a5cff 42%, #ff3b3b 50%);
+    animation: ytcc-effect-rainbow 2.5s linear 4;
+  }
+
+  @keyframes ytcc-effect-rainbow {
+    from { background-position: 100% 0; }
+    to { background-position: 0% 0; }
+  }
+
+  /* Foil */
+  [data-ytcc-effect="foil"] {
+    background-image: linear-gradient(90deg, var(--ytcc-ink-3) 0%, var(--ytcc-ink-1) 10%, var(--ytcc-ink-2) 16%, var(--ytcc-ink-1) 23%, var(--ytcc-ink-3) 33%, var(--ytcc-ink-1) 42%, var(--ytcc-ink-1) 58%, var(--ytcc-ink-2) 68%, var(--ytcc-ink-1) 76%, var(--ytcc-ink-3) 100%);
+    animation: ytcc-effect-slide 5s ease-in-out 2;
+  }
+
+  /* Starlight */
+  [data-ytcc-effect="starlight"] {
+    background-image: linear-gradient(90deg, var(--ytcc-ink-1), var(--ytcc-ink-2) 50%, var(--ytcc-ink-1));
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--ytcc-ink-2) 45%, transparent));
+    animation: ytcc-effect-starlight 3.4s linear 3;
+  }
+
+  @keyframes ytcc-effect-starlight {
+    from { background-position: 200% 0; }
+    50% { filter: drop-shadow(0 0 4px var(--ytcc-ink-2)); }
+    to { background-position: 0% 0; }
+  }
+
+  /* Shimmer */
+  [data-ytcc-effect="shimmer"] {
+    --ytcc-dim: color-mix(in srgb, var(--ytcc-ink-1) 60%, transparent);
+    background-image: linear-gradient(90deg, var(--ytcc-dim) 38%, var(--ytcc-ink-2) 50%, var(--ytcc-dim) 62%);
+    background-size: 300% 100%;
+    animation: ytcc-effect-shimmer 2.5s linear 4;
+  }
+
+  @keyframes ytcc-effect-shimmer {
+    from { background-position: 150% 0; }
+    to { background-position: 0% 0; }
+  }
+
+  /* Lava: two layers of blobs, each moved by whole tiles. */
+  [data-ytcc-effect="lava"] {
+    background-image:
+      radial-gradient(circle at 50% 50%, var(--ytcc-ink-1) 7px, transparent 8px),
+      radial-gradient(circle at 50% 50%, var(--ytcc-ink-2) 10px, transparent 11px),
+      linear-gradient(var(--ytcc-ink-3), var(--ytcc-ink-3));
+    background-size: 41px 22px, 58px 28px, auto;
+    animation: ytcc-effect-lava 5s linear 2;
+  }
+
+  @keyframes ytcc-effect-lava {
+    from { background-position: 0 0, 0 0, 0 0; }
+    to { background-position: 41px -22px, -58px 28px, 0 0; }
+  }
+
+  /* Ember */
+  [data-ytcc-effect="ember"] {
+    text-shadow: 0 -1px 2px var(--ytcc-ink-2), 0 -2px 5px var(--ytcc-ink-3);
+    animation: ytcc-effect-ember 1.7s ease-in-out 6;
+  }
+
+  @keyframes ytcc-effect-ember {
+    25% { text-shadow: 0 -1px 3px var(--ytcc-ink-2), 0 -4px 6px var(--ytcc-ink-3); }
+    45% { text-shadow: 0 0 2px var(--ytcc-ink-2), 0 -1px 4px var(--ytcc-ink-3); }
+    75% { text-shadow: 0 -2px 3px var(--ytcc-ink-2), 0 -5px 6px var(--ytcc-ink-3); }
+  }
+
+  /* Glitch */
+  [data-ytcc-effect="glitch"] {
+    --ytcc-split-a: color-mix(in srgb, var(--ytcc-ink-2) 60%, transparent);
+    --ytcc-split-b: color-mix(in srgb, var(--ytcc-ink-3) 60%, transparent);
+    text-shadow: -1px 0 var(--ytcc-split-a), 1px 0 var(--ytcc-split-b);
+    animation: ytcc-effect-glitch 2.5s steps(1) 4;
+  }
+
+  @keyframes ytcc-effect-glitch {
+    0%, 21%, 60%, 100% { text-shadow: -1px 0 var(--ytcc-split-a), 1px 0 var(--ytcc-split-b); transform: none; }
+    12% { text-shadow: -3px -1px var(--ytcc-ink-2), 2px 1px var(--ytcc-ink-3); transform: none; }
+    15% { text-shadow: 2px 1px var(--ytcc-ink-2), -3px -1px var(--ytcc-ink-3); transform: translateX(1px); }
+    18% { text-shadow: -2px 1px var(--ytcc-ink-2), 3px 0 var(--ytcc-ink-3); transform: none; }
+    50% { text-shadow: 3px 0 var(--ytcc-ink-2), -2px 1px var(--ytcc-ink-3); transform: translateX(-1px); }
+    55% { text-shadow: -2px -1px var(--ytcc-ink-2), 2px 1px var(--ytcc-ink-3); transform: none; }
+  }
+
+  /* Prism */
+  [data-ytcc-effect="prism"] {
+    text-shadow: -1px 0 var(--ytcc-ink-2), 1px 0 var(--ytcc-ink-3);
+    animation: ytcc-effect-prism 3.3s ease-in-out 3;
+  }
+
+  @keyframes ytcc-effect-prism {
+    50% { text-shadow: -3px -1px var(--ytcc-ink-2), 3px 1px var(--ytcc-ink-3); }
+  }
+
+  /* Jitter */
+  [data-ytcc-effect="jitter"] {
+    animation: ytcc-effect-jitter 2s steps(1) 5;
+  }
+
+  @keyframes ytcc-effect-jitter {
+    0%, 15%, 55%, 100% { transform: none; }
+    8% { transform: skewX(-12deg) translateX(-1px); }
+    10% { transform: skewX(9deg) translateX(2px); }
+    12% { transform: translateY(-1px); }
+    46% { transform: skewX(8deg); }
+    48% { transform: skewX(-6deg) translateY(1px); }
+    50% { transform: translateX(1px); }
+  }
+
+  /* Electric */
+  [data-ytcc-effect="electric"] {
+    text-shadow: 0 0 3px color-mix(in srgb, var(--ytcc-ink-3) 50%, transparent);
+    animation: ytcc-effect-electric 2.5s steps(1) 4;
+  }
+
+  @keyframes ytcc-effect-electric {
+    0%, 13%, 52%, 64%, 100% { text-shadow: 0 0 3px color-mix(in srgb, var(--ytcc-ink-3) 50%, transparent); -webkit-text-fill-color: var(--ytcc-ink-1); transform: none; }
+    7% { text-shadow: 0 0 3px var(--ytcc-ink-3), 0 0 6px var(--ytcc-ink-3); -webkit-text-fill-color: var(--ytcc-ink-2); transform: translate(1px, -1px) skewX(-8deg); }
+    10% { text-shadow: 0 0 6px var(--ytcc-ink-3); -webkit-text-fill-color: var(--ytcc-ink-3); transform: translate(-1px, 0) skewX(6deg); }
+    49% { text-shadow: 0 0 5px var(--ytcc-ink-2); -webkit-text-fill-color: var(--ytcc-ink-3); transform: none; }
+    60% { text-shadow: 0 0 3px var(--ytcc-ink-2), 0 0 6px var(--ytcc-ink-3); -webkit-text-fill-color: var(--ytcc-ink-2); transform: skewX(4deg); }
+  }
+
+  /* Paper */
+  [data-ytcc-effect="paper"] {
+    text-shadow: 1px 1px var(--ytcc-ink-3), 2px 2px var(--ytcc-ink-2);
+    transform: rotate(-1.5deg);
+    animation: ytcc-effect-paper 3.4s ease-in-out 3;
+  }
+
+  @keyframes ytcc-effect-paper {
+    50% { transform: translateY(-1px) rotate(1.5deg); }
   }
 
   .ytcc-emoji-image {
@@ -1235,6 +1470,45 @@
     return Object.keys(YTCC_TEXT_STYLES).filter((name) => names.includes(name));
   }
 
+  // ----- Author effects -----
+  const YTCC_THEME_INK = "var(--ytcc-text)";
+
+  const YTCC_AUTHOR_EFFECTS = {
+    aurora: { label: "Aurora", inks: ["#FF4FB8FF", "#9B6DFFFF", "#23BFE8FF"] },
+    iridescent: { label: "Iridescent", inks: ["#3FC8F5FF", "#9B82FFFF", "#FF6FD0FF"] },
+    rainbow: { label: "Rainbow", inks: [] },
+    foil: { label: "Foil", inks: ["#D9A227FF", "#FFE9A0FF", "#9A6410FF"] },
+    starlight: { label: "Starlight", inks: [YTCC_THEME_INK, "#23BFE8FF"] },
+    shimmer: { label: "Shimmer", inks: [YTCC_THEME_INK, YTCC_THEME_INK] },
+    lava: { label: "Lava", inks: ["#FFC400FF", "#FF6A00FF", "#E0115FFF"] },
+    ember: { label: "Ember", inks: [YTCC_THEME_INK, "#FF6D00FF", "#DD2C00FF"] },
+    glitch: { label: "Glitch", inks: [YTCC_THEME_INK, "#FF4FB8FF", "#23BFE8FF"] },
+    prism: { label: "Prism", inks: [YTCC_THEME_INK, "#FF4FB8FF", "#23BFE8FF"] },
+    jitter: { label: "Jitter", inks: [YTCC_THEME_INK] },
+    electric: { label: "Electric", inks: [YTCC_THEME_INK, "#B48CFFFF", "#23BFE8FF"] },
+    paper: { label: "Paper", inks: [YTCC_THEME_INK, "#FF4FB8FF", "#23BFE8FF"] }
+  };
+
+  const YTCC_INK_COUNT = 3;
+
+  function ytcc_readEffect(value) {
+    return Object.keys(YTCC_AUTHOR_EFFECTS).includes(value) ? value : "";
+  }
+
+  function ytcc_readInk(effect, index, value) {
+    const fallback = YTCC_AUTHOR_EFFECTS[effect].inks[index];
+    return fallback && /^#[0-9a-f]{8}$/i.test(value) ? value : fallback;
+  }
+
+  function ytcc_applyEffect(el, effect, style = {}) {
+    for (let index = 0; index < YTCC_INK_COUNT; index++) {
+      const ink = effect ? ytcc_readInk(effect, index, style[`authorInk${index + 1}`]) : "";
+      el.style.setProperty(`--ytcc-ink-${index + 1}`, ink || "");
+    }
+    if (effect) el.dataset.ytccEffect = effect;
+    else delete el.dataset.ytccEffect;
+  }
+
   // ----- Author chip -----
   const YTCC_EMOJI_PATTERN = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\u20E3|\p{Extended_Pictographic}\p{Emoji_Modifier}?[\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\p{Emoji_Modifier}?)*)$/u;
 
@@ -1308,17 +1582,20 @@
     const authorEl = (node.querySelector("#author-name"));
     const messageEl = (node.querySelector("#message"));
 
-    ytcc_applyTextStyle(authorEl, style, "author");
+    // An effect replaces the author's other text options.
+    const effect = ytcc_readEffect(style.authorEffect);
+    ytcc_applyTextStyle(authorEl, effect ? {} : style, "author");
     ytcc_applyTextStyle(messageEl, style, "chat");
 
     if (authorEl) {
-      const metrics = style.authorHighlight ? ytcc_getOwnerBadgeMetrics() : null;
+      const metrics = style.authorHighlight && !effect ? ytcc_getOwnerBadgeMetrics() : null;
       authorEl.style.backgroundColor = metrics ? style.authorHighlight : "";
       authorEl.style.borderRadius = metrics ? metrics.borderRadius : "";
       authorEl.style.padding = metrics ? metrics.padding : "";
       authorEl.style.display = metrics ? "inline-block" : "";
       // A bold name stays bold inside the chip.
       if (metrics && !authorEl.style.fontWeight) authorEl.style.fontWeight = metrics.fontWeight;
+      ytcc_applyEffect(authorEl, effect, style);
     }
 
     ytcc_applyChip(node, ytcc_readEmoji(style.authorChip));
@@ -2165,13 +2442,14 @@
 
   function ytcc_onEscCloseDialog(e) {
     if (e.key !== "Escape" || !ytcc_activeDialog) return;
-    if (ytcc_activeDialog.querySelector(".ytcc-font-options:not([hidden])")) return;
-    const emojiButton = (ytcc_activeDialog.querySelector('.ytcc-emoji-button[aria-expanded="true"]'));
-    if (emojiButton) {
-      // Its own click handler closes the panel.
-      emojiButton.click();
+    const openButton = (ytcc_activeDialog.querySelector('.ytcc-emoji-button[aria-expanded="true"], .ytcc-effect-button[aria-expanded="true"]'));
+    if (openButton) {
+      // Its own click handler closes the panel or list.
+      openButton.click();
       return;
     }
+    // The font input closes its own list.
+    if (ytcc_activeDialog.querySelector(".ytcc-font-options:not([hidden])")) return;
     ytcc_closeDialog();
   }
 
@@ -2197,7 +2475,9 @@
 
   // ----- Stylize dialog -----
   // Two sections, described by YTCC_STYLIZE_SECTIONS: "Author" changes the
-  // author name, "Chat" the message. Each row has its own clear ("x")
+  // author name, "Chat" the message. Choosing a "Special" effect swaps the
+  // author's font, size, style, color and highlight rows for that effect's
+  // colors. Each row has its own clear ("x")
   // button. Every color includes an alpha slider alongside the native color
   // swatch, since <input type="color"> alone has no alpha support.
 
@@ -2205,11 +2485,15 @@
     {
       title: "Author",
       fields: [
-        { field: "authorFont", type: "font", label: "Font", hint: "Font of the author name" },
-        { field: "authorSize", type: "size", label: "Size", hint: "Text size of the author name", range: YTCC_STYLIZE_SIZE },
-        { field: "authorStyle", type: "style", label: "Style", hint: "Text style of the author name" },
-        { field: "authorColor", type: "color", label: "Color", hint: "Text color of the author name", defaultValue: "#FFFFFFB3" },
-        { field: "authorHighlight", type: "color", label: "Highlight", hint: "Background of the author name", defaultValue: "#00000000" },
+        { field: "authorEffect", type: "effect", label: "Special", hint: "Special effect for the author name; replaces its other text options" },
+        { field: "authorInk1", type: "color", label: "Ink", hint: "Main color of the effect", ink: 0 },
+        { field: "authorInk2", type: "color", label: "Ink 2", hint: "Second color of the effect", ink: 1 },
+        { field: "authorInk3", type: "color", label: "Ink 3", hint: "Third color of the effect", ink: 2 },
+        { field: "authorFont", type: "font", label: "Font", hint: "Font of the author name", plainOnly: true },
+        { field: "authorSize", type: "size", label: "Size", hint: "Text size of the author name", range: YTCC_STYLIZE_SIZE, plainOnly: true },
+        { field: "authorStyle", type: "style", label: "Style", hint: "Text style of the author name", plainOnly: true },
+        { field: "authorColor", type: "color", label: "Color", hint: "Text color of the author name", defaultValue: "#FFFFFFB3", plainOnly: true },
+        { field: "authorHighlight", type: "color", label: "Highlight", hint: "Background of the author name", defaultValue: "#00000000", plainOnly: true },
         { field: "authorChip", type: "emoji", label: "Chip", hint: "Emoji shown after the author's badges" }
       ]
     },
@@ -2233,6 +2517,12 @@
   ];
 
   const YTCC_STYLIZE_HTML = {
+    effect: (name) => `
+          <div class="ytcc-font-combo">
+            <button type="button" class="ytcc-setting-text ytcc-effect-button" aria-haspopup="listbox"
+                    aria-label="${name}" aria-expanded="false"></button>
+            <div class="ytcc-font-options ytcc-effect-options" role="listbox" aria-label="${name}" tabindex="-1" hidden></div>
+          </div>`,
     font: (name) => `
           <div class="ytcc-font-combo">
             <input type="text" class="ytcc-setting-text ytcc-stylize-font" placeholder="Default"
@@ -2253,6 +2543,74 @@
     emoji: (name) => `
           <button type="button" class="ytcc-emoji-button" aria-label="${name}" aria-expanded="false"></button>`
   };
+
+  function ytcc_wireEffectRow(row, save) {
+    const combo = (row.querySelector(".ytcc-font-combo"));
+    const button = (row.querySelector(".ytcc-effect-button"));
+    const list = (row.querySelector(".ytcc-effect-options"));
+    let chosen = "";
+
+    const labelOf = (effect) => (effect ? YTCC_AUTHOR_EFFECTS[effect].label : "None");
+
+    function setOpen(open) {
+      button.setAttribute("aria-expanded", String(open));
+      list.hidden = !open;
+      // The previews exist only while the list is open, so nothing animates unseen.
+      list.replaceChildren(...(open ? ["", ...Object.keys(YTCC_AUTHOR_EFFECTS)] : []).map((effect) => {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.className = "ytcc-font-option ytcc-effect-option";
+        option.setAttribute("role", "option");
+        option.setAttribute("aria-selected", String(effect === chosen));
+        option.dataset.effect = effect;
+        option.tabIndex = -1;
+        const preview = document.createElement("span");
+        preview.textContent = labelOf(effect);
+        ytcc_applyEffect(preview, effect);
+        option.appendChild(preview);
+        return option;
+      }));
+      if (open) (list.querySelector('[aria-selected="true"]')).focus();
+    }
+
+    function show(value) {
+      chosen = ytcc_readEffect(value);
+      button.textContent = labelOf(chosen);
+      setOpen(false);
+    }
+
+    button.addEventListener("click", () => {
+      setOpen(list.hidden);
+      if (list.hidden) button.focus();
+    });
+    // Keep the focus when pressing the button or an option: Safari doesn't
+    // focus buttons, so the list would close before the click arrives.
+    combo.addEventListener("mousedown", (e) => {
+      if ((e.target).closest("button")) e.preventDefault();
+    });
+    combo.addEventListener("focusout", (e) => {
+      if (!list.hidden && !combo.contains((e.relatedTarget))) setOpen(false);
+    });
+    list.addEventListener("click", (e) => {
+      const option = ((e.target).closest(".ytcc-effect-option"));
+      if (!option) return;
+      const effect = option.dataset.effect;
+      const changed = effect !== chosen;
+      button.focus();
+      show(effect);
+      if (changed) save(effect);
+    });
+    list.addEventListener("keydown", (e) => {
+      const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const options = (Array.from(list.children));
+      const next = options[options.indexOf((document.activeElement)) + step];
+      if (next) next.focus();
+    });
+
+    return { show };
+  }
 
   function ytcc_wireFontRow(row, save) {
     const input = (row.querySelector(".ytcc-stylize-font"));
@@ -2510,6 +2868,7 @@
   }
 
   const YTCC_STYLIZE_WIRING = {
+    effect: ytcc_wireEffectRow,
     font: ytcc_wireFontRow,
     size: ytcc_wireSizeRow,
     style: ytcc_wireStyleRow,
@@ -2550,32 +2909,75 @@
       </div>
     `);
 
-    function saveField(field, value) {
+    function saveFields(values) {
       ytcc_mutateStylize((styles) => {
         const style = styles[key] || {};
-        if (value) style[field] = value;
-        else delete style[field];
+        Object.entries(values).forEach(([field, value]) => {
+          if (value) style[field] = value;
+          else delete style[field];
+        });
         if (Object.keys(style).length > 0) styles[key] = style;
         else delete styles[key];
       }).then(() => ytcc_updateAllNodesForKey(key))
           .catch((e) => console.warn("YTCC: failed to save author styles.", e));
     }
 
-    const controls = [];
-    YTCC_STYLIZE_SECTIONS.forEach(({ fields }) => fields.forEach((rowInfo) => {
-      const { field, type } = rowInfo;
-      const row = (dialog.querySelector(`.ytcc-stylize-row[data-field="${field}"]`));
-      const control = YTCC_STYLIZE_WIRING[type](row, (value) => saveField(field, value), rowInfo);
-      control.show(existing[field]);
-      row.querySelector(".ytcc-stylize-clear").addEventListener("click", () => {
-        control.show(undefined);
-        saveField(field, undefined);
+    const rows = YTCC_STYLIZE_SECTIONS.flatMap(({ fields }) => fields).map((info) => {
+      const { field, type } = info;
+      const element = (dialog.querySelector(`.ytcc-stylize-row[data-field="${field}"]`));
+      const onChange = type === "effect" ? changeEffect : (value) => saveFields({ [field]: value });
+      const control = YTCC_STYLIZE_WIRING[type](element, onChange, info);
+      element.querySelector(".ytcc-stylize-clear").addEventListener("click", () => {
+        if (type === "effect") {
+          control.show(undefined);
+          changeEffect("");
+        } else {
+          showValue({ info, control }, undefined);
+          saveFields({ [field]: undefined });
+        }
       });
-      controls.push(control);
-    }));
+      return { info, element, control };
+    });
+    let effect = "";
+
+    function showValue({ info, control }, value) {
+      if (info.ink === undefined || !effect) {
+        control.show(value);
+        return;
+      }
+      const ink = ytcc_readInk(effect, info.ink, value);
+      const themeText = document.documentElement.hasAttribute("dark") ? "#FFFFFFFF" : "#0F0F0FFF";
+      control.show(ink === YTCC_THEME_INK ? themeText : ink);
+    }
+
+    function updateVisibility() {
+      rows.forEach(({ info: { ink, plainOnly }, element }) => {
+        if (ink !== undefined) element.hidden = !effect || ink >= YTCC_AUTHOR_EFFECTS[effect].inks.length;
+        else element.hidden = !!plainOnly && !!effect;
+      });
+    }
+
+    function showStyle(style) {
+      effect = ytcc_readEffect(style.authorEffect);
+      rows.forEach((row) => showValue(row, style[row.info.field]));
+      updateVisibility();
+    }
+
+    function changeEffect(value) {
+      effect = value;
+      const values = { authorEffect: value };
+      rows.filter(({ info }) => info.ink !== undefined).forEach((row) => {
+        values[row.info.field] = undefined;
+        showValue(row, undefined);
+      });
+      updateVisibility();
+      saveFields(values);
+    }
+
+    showStyle(existing);
 
     dialog.querySelector(".ytcc-stylize-clear-btn").addEventListener("click", () => {
-      controls.forEach((control) => control.show(undefined));
+      showStyle({});
       ytcc_mutateStylize((styles) => {
         delete styles[key];
       }).then(() => ytcc_updateAllNodesForKey(key))
