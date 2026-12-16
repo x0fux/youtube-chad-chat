@@ -277,8 +277,8 @@
   }
 
   .ytcc-setting-range {
-    flex: 1;
-    min-width: 70px;
+    width: 80px;
+    margin: 0 0 0 auto;
     cursor: pointer;
   }
 
@@ -3191,12 +3191,6 @@
           <input type="checkbox" class="ytcc-setting-checkbox" data-setting="segmentedChats" ${settings.segmentedChats ? "checked" : ""}>
           <span>Segmented chats</span>
         </label>
-        <label class="ytcc-setting-row" title="How many author names with a Special effect can animate at once (hovering a chat always plays its effect)">
-          <span>Max animations</span>
-          <input type="range" class="ytcc-setting-range" data-setting="maxAnimations" min="${YTCC_MAX_ANIMATIONS.min}"
-                 max="${YTCC_MAX_ANIMATIONS.max}" step="${YTCC_MAX_ANIMATIONS.step}">
-          <span class="ytcc-setting-range-value"></span>
-        </label>
         <label class="ytcc-setting-row" title="Keep track of each chatter's most recent chats on each channel">
           <input type="checkbox" class="ytcc-setting-checkbox" data-setting="trackHistory" ${settings.trackHistory ? "checked" : ""}>
           <span>Track history</span>
@@ -3215,6 +3209,12 @@
           <input type="text" class="ytcc-setting-text" data-setting="mentionRegex"
                  value="${ytcc_escapeHtml(settings.mentionRegex || "")}"
                  placeholder="${ytcc_escapeHtml(mentionPlaceholder)}">
+        </label>
+        <label class="ytcc-setting-row" title="How many author names with a Special effect can animate at once (hovering a chat always plays its effect)">
+          <span>Max animations</span>
+          <input type="range" class="ytcc-setting-range" data-setting="maxAnimations" min="${YTCC_MAX_ANIMATIONS.min}"
+                 max="${YTCC_MAX_ANIMATIONS.max}" step="${YTCC_MAX_ANIMATIONS.step}">
+          <span class="ytcc-setting-range-value"></span>
         </label>
         <div class="ytcc-settings-actions">
           <tp-yt-paper-button class="ytcc-import-btn" title="Import Chad Chat settings file">Import settings</tp-yt-paper-button>

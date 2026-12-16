@@ -115,10 +115,10 @@ Click the **Chad Chat** button in the chat header. Changes are saved right away.
 | Click-to-mention | On | Click a name to mention that person |
 | Spam send | On | Hold Option/Alt while sending to keep your text |
 | Segmented chats | On | Send messages over the character limit in parts |
-| Max animations | 20 | How many names with a [special effect](#special-effects) can animate at once, from 0 to 50 |
 | Track history | Off | Record where and when people chat |
 | Notify on mention | Off | Show a desktop notification when you're mentioned |
 | Match mention (regex) | Your handle | What counts as a mention of you |
+| Max animations | 20 | How many names with a [special effect](#special-effects) can animate at once, from 0 to 50 |
 
 ### Import and export
 
