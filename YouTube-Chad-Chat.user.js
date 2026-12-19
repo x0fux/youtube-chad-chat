@@ -249,11 +249,37 @@
     gap: 12px;
   }
 
-  .ytcc-settings-actions {
+  /* The dialogs' buttons; in a row of them, each takes an equal share. */
+  .ytcc-dialog-btn {
+    background: var(--ytcc-input-bg);
+    color: var(--ytcc-text);
+    border: 1px solid var(--ytcc-border);
+    border-radius: 4px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-family: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .ytcc-dialog-btn:hover {
+    border-color: #909090;
+  }
+
+  /* As wide as it was with YouTube's buttons, so labels fit on one line. */
+  .ytcc-settings-dialog {
+    width: 400px;
+    max-width: calc(100vw - 16px);
+  }
+
+  .ytcc-settings-actions, .ytcc-class-styles {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 6px;
+  }
+
+  .ytcc-settings-actions .ytcc-dialog-btn, .ytcc-class-style-btn {
+    flex: 1 1 0;
+    padding: 6px 4px;
   }
 
   .ytcc-setting-row {
@@ -293,27 +319,6 @@
     align-items: stretch;
     gap: 4px;
     cursor: default;
-  }
-
-  .ytcc-class-styles {
-    display: flex;
-    gap: 6px;
-  }
-
-  .ytcc-class-style-btn {
-    flex: 1 1 0;
-    background: var(--ytcc-input-bg);
-    color: var(--ytcc-text);
-    border: 1px solid var(--ytcc-border);
-    border-radius: 4px;
-    padding: 6px 4px;
-    font-size: 12px;
-    font-family: inherit;
-    cursor: pointer;
-  }
-
-  .ytcc-class-style-btn:hover {
-    border-color: #909090;
   }
 
   .ytcc-setting-text {
@@ -3094,7 +3099,7 @@
       <div class="ytcc-dialog-body">${sectionsHtml}
       </div>
       <div class="ytcc-dialog-footer">
-        <tp-yt-paper-button class="ytcc-stylize-clear-btn">Clear all</tp-yt-paper-button>
+        <button type="button" class="ytcc-dialog-btn ytcc-stylize-clear-btn">Clear all</button>
       </div>
     `);
     ytcc_afterDialogClose = afterClose || null;
@@ -3216,7 +3221,7 @@
         </div>
       </div>
       <div class="ytcc-dialog-footer">
-        <tp-yt-paper-button class="ytcc-clear-history-btn">Clear History</tp-yt-paper-button>
+        <button type="button" class="ytcc-dialog-btn ytcc-clear-history-btn">Clear History</button>
       </div>
     `);
 
@@ -3267,9 +3272,9 @@
           <span>Track history</span>
         </label>
         <div class="ytcc-settings-actions">
-          <tp-yt-paper-button class="ytcc-import-history-btn" title="Import Chad Chat history file">Import history</tp-yt-paper-button>
-          <tp-yt-paper-button class="ytcc-export-history-btn" title="Export Chad Chat history file">Export history</tp-yt-paper-button>
-          <tp-yt-paper-button class="ytcc-clear-history-btn" title="Clear the entire chatter history">Clear history</tp-yt-paper-button>
+          <button type="button" class="ytcc-dialog-btn ytcc-import-history-btn" title="Import Chad Chat history file">Import history</button>
+          <button type="button" class="ytcc-dialog-btn ytcc-export-history-btn" title="Export Chad Chat history file">Export history</button>
+          <button type="button" class="ytcc-dialog-btn ytcc-clear-history-btn" title="Clear the entire chatter history">Clear history</button>
         </div>
         <label class="ytcc-setting-row${notifySupported ? "" : " ytcc-setting-row-disabled"}" title="${notifySupported ? "Send a notification when mentioned in chat" : "Notifications aren't supported in this browser"}">
           <input type="checkbox" class="ytcc-setting-checkbox" data-setting="notifyOnMention"${notifySupported && settings.notifyOnMention ? " checked" : ""}${notifySupported ? "" : " disabled"}>
@@ -3285,7 +3290,7 @@
              title="Stylize every chatter of a class. Each class takes precedence over the ones before it, and an author's own styles over all of them">
           <span id="ytcc-class-styles-label">Class styles</span>
           <div class="ytcc-class-styles">${YTCC_AUTHOR_CLASSES.map(({ key, label, title }) => `
-            <button type="button" class="ytcc-class-style-btn" data-class="${key}" title="Stylize ${title}">${label}</button>`).join("")}
+            <button type="button" class="ytcc-dialog-btn ytcc-class-style-btn" data-class="${key}" title="Stylize ${title}">${label}</button>`).join("")}
           </div>
         </div>
         <label class="ytcc-setting-row" title="How many author names with a Special effect can animate at once (hovering a chat always plays its effect)">
@@ -3295,8 +3300,8 @@
           <span class="ytcc-setting-range-value"></span>
         </label>
         <div class="ytcc-settings-actions">
-          <tp-yt-paper-button class="ytcc-import-btn" title="Import Chad Chat settings file">Import settings</tp-yt-paper-button>
-          <tp-yt-paper-button class="ytcc-export-btn" title="Export Chad Chat settings file">Export settings</tp-yt-paper-button>
+          <button type="button" class="ytcc-dialog-btn ytcc-import-btn" title="Import Chad Chat settings file">Import settings</button>
+          <button type="button" class="ytcc-dialog-btn ytcc-export-btn" title="Export Chad Chat settings file">Export settings</button>
         </div>
       </div>
       <div class="ytcc-dialog-footer">
