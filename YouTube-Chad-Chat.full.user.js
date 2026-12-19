@@ -50,6 +50,15 @@
    */
   const YTCC_VERSION = "1.6.0";
 
+  /**
+   * The Chad Chat icon, used by the header button and (as a CSS mask) the "loaded" message.
+   * @type {string}
+   */
+  const YTCC_ICON_SVG = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" focusable="false" fill="currentColor" style="pointer-events:none;display:block;width:100%;height:100%;">
+<path d="m17.259 22.735c2.5162-0.63477 4.5892-2.2833 5.0628-2.9836 0.47358-0.70027 0.73205-1.5655 0.66922-3.3753-0.062829-1.8098-0.39184-3.4335-1.9786-5.0629-1.5867-1.6294-3.2689-2.4113-5.5866-2.4109-2.3177 4.15e-4 -3.6708 0.87232-4.4809 1.537-0.8101 0.66464-2.142 2.4767-2.3933 3.0468-0.092895 0.21077-0.22844 0.42614-0.46861 0.4344-0.14481 0.004977-0.26347-0.16508-0.42602-0.28672-0.26009-0.19463-0.53299-2.1992-0.66922-3.2547s-0.54939-2.2107 0.23277-2.4109c0.26765-0.068508 0.45421 0.12454 0.61757 0.077443 0.35419-0.10212 0.37172-0.43908 0.37172-0.43908s0.24101 0.11032 0.51219 0.12088c0.090392 0.003521 0.18414-0.004042 0.27342-0.030468 0.35715-0.10571 0.46555-0.42191 0.46555-0.42191s0.094249 0.044062 0.26231 0.042211c0.10084-0.00111 0.22825-0.018747 0.37782-0.072347 0.39885-0.14293 0.58193-0.63287 0.58193-0.63287s0.006003 0.16488 0.32366 0.13638c0.10588-0.0095 0.2464-0.040491 0.43286-0.10624 0.74584-0.26299 0.70282-1.8569 0.55284-2.7424-0.14998-0.88547-0.43482-2.3554-1.0475-2.7424-0.61266-0.38706-2.7996 0.006091-4.6555 0.45205-1.8559 0.44596-3.1474 1.1304-3.4334 1.7479 0 0-0.56316 3.577-0.58193 3.9479-0.018772 0.37084-0.64052 2.886-0.96019 4.9725-0.31967 2.0865-0.43276 3.7578-0.1597 4.6215 0.27305 0.86365 0.55006 2.9889 0.71254 3.5756 0.16249 0.58669 1.1022 1.3045 1.6876 1.2356 0.073175-0.008611 0.16847-0.011362 0.28019-0.00963 0.72618 0.011257 2.1462 0.21183 2.6939 0.22183l0.11029-0.001335c0.49742-0.026445 1.3674-0.12046 1.3674-0.12046s0.37776 0.17553 1.8331 0.54246c1.0005 0.25226 2.943 0.64283 4.8769 0.65606 0.87908 0.006012 1.7564-0.065939 2.5428-0.2642zm-2.8803-1.2219c-1.6726-0.011885-3.1482-0.30844-4.0135-0.53514-1.2587-0.32974-2.0514-0.62432-2.0514-0.62432s-0.99683 0.065426-1.427 0.08919l-0.14865 0.05946c-0.47368-0.008992-1.0665-0.049343-1.6946-0.05946-0.096623-0.001556-1.2151-0.18612-1.2784-0.17838-0.50629 0.06192-0.48575-0.24523-0.62432-0.77297-0.16571-0.63108-0.50202-2.1987-0.68378-3.1216-0.15676-0.79596 0.054238-2.4683 0.33071-4.3434s0.8142-4.1353 0.83044-4.4685c0.016235-0.33326 0.50329-3.5478 0.50329-3.5478 0.2474-0.5549 1.5764-0.76656 3.1815-1.1673 1.6051-0.40076 2.3711-0.63853 2.9135-0.2973 0.35067 0.63232 0.4289 1.5163 0.50541 2.3189 0.069923 0.73353-0.39829 0.43642-0.74324 0.56486-0.12936 0.048169-0.26994 0.38469-0.56486 0.38649-0.33914 0.002064-0.28522-0.018877-0.5054 0.08919-0.08044 0.039478-0.16744 0.14269-0.2973 0.23784-0.06517 0.047748-0.22756 0.035465-0.2973 0-0.23687-0.12045-0.39199-0.091511-0.47568-0.059458-0.13347 0.051119-0.21546 0.15794-0.32703 0.20811l-0.23784 0.20811c-0.18051 0.020872-0.26757 0-0.26757 0s-1.7972 0.22305-1.3676 4.073c0.38813 3.4778 0.54835 3.7116 1.4568 4.5189 0.13311 0.11831 0.50783 0.30188 1.0108 0.2973 0.3382-0.003084 0.9766-0.1377 1.2486-0.56486 0.29785-0.46768 1.5886-2.5243 2.2892-3.1216 0.70063-0.59727 1.6225-1.3375 3.627-1.3378 2.0045-3.75e-4 3.2413 0.33224 4.3108 1.4568 0.98861 1.0395 1.7813 2.1835 1.9324 4.1027 0.15034 1.9092 0.36609 2.0611-0.41622 3.0027-0.47982 0.57754-1.9169 1.8063-4.3405 2.4081-0.68233 0.16943-1.6181 0.18378-2.3784 0.17838z" fill-rule="evenodd"/>
+<path d="m9.9784 17.719c-0.13936 0.65801 2.4663 1.879 5.2027 1.7541 2.7364-0.1249 4.8751-1.6446 4.727-2.1405-0.14804-0.49598-0.67653 0.71945-4.727 1.1s-5.0633-1.3715-5.2027-0.71351z" fill-rule="evenodd"/>
+</svg>`;
+
   /** ----- Type definitions (documentation and editor checks only) ----- */
 
   /**
@@ -316,9 +325,20 @@
     height: 24px;
   }
 
-  /* ----- "Loaded" message (opens Settings) ----- */
+  /* ----- "Loaded" message (YouTube's own card; opens Settings) ----- */
   #ytcc-loaded-message {
     cursor: pointer;
+  }
+
+  /* YouTube hides the icon of a card whose data names none, and may reuse
+     the element for another message, so the icon is drawn here, keyed to
+     the card's id, rather than put inside the element. --ytcc-icon is set
+     on <html> at startup (ytcc_start). */
+  #ytcc-loaded-message #icon {
+    display: block !important;
+    background-color: currentColor;
+    -webkit-mask: var(--ytcc-icon) center / contain no-repeat;
+    mask: var(--ytcc-icon) center / contain no-repeat;
   }
 
   /* ----- Author context menu ----- */
@@ -4812,15 +4832,6 @@
   // ===== "Chad Chat" Header Button ============================
 
   /**
-   * The Chad Chat icon, shared by the header button and the "loaded" message.
-   * @type {string}
-   */
-  const YTCC_ICON_SVG = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" focusable="false" fill="currentColor" style="pointer-events:none;display:block;width:100%;height:100%;">
-<path d="m17.259 22.735c2.5162-0.63477 4.5892-2.2833 5.0628-2.9836 0.47358-0.70027 0.73205-1.5655 0.66922-3.3753-0.062829-1.8098-0.39184-3.4335-1.9786-5.0629-1.5867-1.6294-3.2689-2.4113-5.5866-2.4109-2.3177 4.15e-4 -3.6708 0.87232-4.4809 1.537-0.8101 0.66464-2.142 2.4767-2.3933 3.0468-0.092895 0.21077-0.22844 0.42614-0.46861 0.4344-0.14481 0.004977-0.26347-0.16508-0.42602-0.28672-0.26009-0.19463-0.53299-2.1992-0.66922-3.2547s-0.54939-2.2107 0.23277-2.4109c0.26765-0.068508 0.45421 0.12454 0.61757 0.077443 0.35419-0.10212 0.37172-0.43908 0.37172-0.43908s0.24101 0.11032 0.51219 0.12088c0.090392 0.003521 0.18414-0.004042 0.27342-0.030468 0.35715-0.10571 0.46555-0.42191 0.46555-0.42191s0.094249 0.044062 0.26231 0.042211c0.10084-0.00111 0.22825-0.018747 0.37782-0.072347 0.39885-0.14293 0.58193-0.63287 0.58193-0.63287s0.006003 0.16488 0.32366 0.13638c0.10588-0.0095 0.2464-0.040491 0.43286-0.10624 0.74584-0.26299 0.70282-1.8569 0.55284-2.7424-0.14998-0.88547-0.43482-2.3554-1.0475-2.7424-0.61266-0.38706-2.7996 0.006091-4.6555 0.45205-1.8559 0.44596-3.1474 1.1304-3.4334 1.7479 0 0-0.56316 3.577-0.58193 3.9479-0.018772 0.37084-0.64052 2.886-0.96019 4.9725-0.31967 2.0865-0.43276 3.7578-0.1597 4.6215 0.27305 0.86365 0.55006 2.9889 0.71254 3.5756 0.16249 0.58669 1.1022 1.3045 1.6876 1.2356 0.073175-0.008611 0.16847-0.011362 0.28019-0.00963 0.72618 0.011257 2.1462 0.21183 2.6939 0.22183l0.11029-0.001335c0.49742-0.026445 1.3674-0.12046 1.3674-0.12046s0.37776 0.17553 1.8331 0.54246c1.0005 0.25226 2.943 0.64283 4.8769 0.65606 0.87908 0.006012 1.7564-0.065939 2.5428-0.2642zm-2.8803-1.2219c-1.6726-0.011885-3.1482-0.30844-4.0135-0.53514-1.2587-0.32974-2.0514-0.62432-2.0514-0.62432s-0.99683 0.065426-1.427 0.08919l-0.14865 0.05946c-0.47368-0.008992-1.0665-0.049343-1.6946-0.05946-0.096623-0.001556-1.2151-0.18612-1.2784-0.17838-0.50629 0.06192-0.48575-0.24523-0.62432-0.77297-0.16571-0.63108-0.50202-2.1987-0.68378-3.1216-0.15676-0.79596 0.054238-2.4683 0.33071-4.3434s0.8142-4.1353 0.83044-4.4685c0.016235-0.33326 0.50329-3.5478 0.50329-3.5478 0.2474-0.5549 1.5764-0.76656 3.1815-1.1673 1.6051-0.40076 2.3711-0.63853 2.9135-0.2973 0.35067 0.63232 0.4289 1.5163 0.50541 2.3189 0.069923 0.73353-0.39829 0.43642-0.74324 0.56486-0.12936 0.048169-0.26994 0.38469-0.56486 0.38649-0.33914 0.002064-0.28522-0.018877-0.5054 0.08919-0.08044 0.039478-0.16744 0.14269-0.2973 0.23784-0.06517 0.047748-0.22756 0.035465-0.2973 0-0.23687-0.12045-0.39199-0.091511-0.47568-0.059458-0.13347 0.051119-0.21546 0.15794-0.32703 0.20811l-0.23784 0.20811c-0.18051 0.020872-0.26757 0-0.26757 0s-1.7972 0.22305-1.3676 4.073c0.38813 3.4778 0.54835 3.7116 1.4568 4.5189 0.13311 0.11831 0.50783 0.30188 1.0108 0.2973 0.3382-0.003084 0.9766-0.1377 1.2486-0.56486 0.29785-0.46768 1.5886-2.5243 2.2892-3.1216 0.70063-0.59727 1.6225-1.3375 3.627-1.3378 2.0045-3.75e-4 3.2413 0.33224 4.3108 1.4568 0.98861 1.0395 1.7813 2.1835 1.9324 4.1027 0.15034 1.9092 0.36609 2.0611-0.41622 3.0027-0.47982 0.57754-1.9169 1.8063-4.3405 2.4081-0.68233 0.16943-1.6181 0.18378-2.3784 0.17838z" fill-rule="evenodd"/>
-<path d="m9.9784 17.719c-0.13936 0.65801 2.4663 1.879 5.2027 1.7541 2.7364-0.1249 4.8751-1.6446 4.727-2.1405-0.14804-0.49598-0.67653 0.71945-4.727 1.1s-5.0633-1.3715-5.2027-0.71351z" fill-rule="evenodd"/>
-</svg>`;
-
-  /**
    * A standalone icon button placed to the left of the header's overflow
    * menu (yt-live-chat-button#live-chat-header-context-menu) and the
    * #close-button, matching their size/position but built as a plain
@@ -4877,96 +4888,79 @@
   const YTCC_LOADED_MESSAGE_ID = "ytcc-loaded-message";
 
   /**
-   * Builds the "loaded" message as one of YouTube's own viewer engagement
-   * messages (the card that says "Goal created" or "Welcome to live
-   * chat!"), so it looks like one. YouTube's element draws itself from
-   * `data`: a bold title run, a line break, then the body run.
-   * @returns {HTMLElement} The message, not yet in the page.
+   * The "loaded" message as YouTube's own chat data, the same "add chat
+   * item" action YouTube receives for a new message: a viewer engagement
+   * message (the card that says "Goal created" or "Welcome to live chat!")
+   * with a bold title run, a line break, then the body run. YouTube gives
+   * the card's element this `id`.
+   * @returns {Object} One live chat action.
    */
-  function ytcc_createLoadedMessage() {
-    const message = document.createElement("yt-live-chat-viewer-engagement-message-renderer");
-    message.id = YTCC_LOADED_MESSAGE_ID;
-    message.className = "style-scope yt-live-chat-item-list-renderer";
-    message.setAttribute("modern-style", "");
-    message.title = "Chad Chat settings";
-    message.data = {
-      id: YTCC_LOADED_MESSAGE_ID,
-      message: {
-        runs: [
-          { text: "YouTube Chad Chat", bold: true },
-          { text: "\n" },
-          { text: `YouTube Chad Chat ${YTCC_VERSION} loaded!` },
-        ],
+  function ytcc_createLoadedMessageAction() {
+    return {
+      addChatItemAction: {
+        item: {
+          liveChatViewerEngagementMessageRenderer: {
+            id: YTCC_LOADED_MESSAGE_ID,
+            timestampUsec: String(Date.now() * 1000),
+            message: {
+              runs: [
+                { text: "YouTube Chad Chat", bold: true },
+                { text: "\n" },
+                { text: `YouTube Chad Chat ${YTCC_VERSION} loaded!` },
+              ],
+            },
+          },
+        },
       },
     };
-    return message;
   }
 
   /**
-   * Fills in what YouTube's element doesn't draw itself: the Chad Chat icon
-   * in its `yt-icon` (shown, since YouTube hides an icon it wasn't given), and the text too if the element didn't render (when
-   * YouTube changes or drops it).
-   * @param {HTMLElement} message The "loaded" message, already in the page.
-   * @returns {void}
+   * Finds the object that handles the chat list's actions: its controller
+   * in YouTube's current code, or an older instance or the element itself.
+   * @param {HTMLElement} list The `yt-live-chat-item-list-renderer`.
+   * @returns {{handleLiveChatActions_: (actions: Object[]) => void}|null} Null when YouTube offers none.
    */
-  function ytcc_fillLoadedMessage(message) {
-    const scope = "style-scope yt-live-chat-viewer-engagement-message-renderer";
-    if (!message.querySelector("#message")) {
-      message.innerHTML = `<div id="card" class="${scope}">
-<yt-icon id="icon" class="${scope}"></yt-icon>
-<div id="content" class="${scope}"><div id="message-container" class="${scope}"><span id="message" class="${scope}">
-<span class="bold" style="font-weight:500;">YouTube Chad Chat</span><br><span>YouTube Chad Chat ${ytcc_escapeHtml(YTCC_VERSION)} loaded!</span>
-</span></div></div></div>`;
+  function ytcc_getChatListController(list) {
+    for (const candidate of [list.polymerController, list.inst, list]) {
+      if (candidate && typeof candidate.handleLiveChatActions_ === "function") return candidate;
     }
-    const icon = message.querySelector("#icon");
-    if (!icon) return;
-    // YouTube hides the icon when `data` names none.
-    icon.removeAttribute("hidden");
-    if (icon.querySelector(".ytcc-loaded-icon")) return;
-    icon.innerHTML = `<span class="ytcc-loaded-icon yt-icon-shape style-scope yt-icon ytSpecIconShapeHost">${YTCC_ICON_SVG}</span>`;
-  }
-
-  /**
-   * Adds the message at the end of the chat list, as YouTube adds a new
-   * message, and keeps the list scrolled to the bottom if it was.
-   * @param {HTMLElement} items The chat list (`#items`).
-   * @param {HTMLElement} message The "loaded" message.
-   * @returns {void}
-   */
-  function ytcc_appendLoadedMessage(items, message) {
-    const scroller = items.closest("#item-scroller");
-    const atBottom = !!scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
-    items.appendChild(message);
-    ytcc_fillLoadedMessage(message);
-    // Once more after YouTube's element has rendered, in case it renders late.
-    requestAnimationFrame(() => {
-      ytcc_fillLoadedMessage(message);
-      if (atBottom) scroller.scrollTop = scroller.scrollHeight;
-    });
+    return null;
   }
 
   /**
    * Adds the "YouTube Chad Chat <version> loaded!" message to the chat
-   * list. Switching between Top chat and Live chat (Auto-Live chat does it
-   * on load) replaces the whole list, so for a while the message is added
-   * again to the new list whenever it is gone. Clicking it opens Settings
-   * (the delegated click listener in ytcc_start).
-   * @returns {boolean} True once it is added; false while the list isn't rendered yet.
+   * list. It goes through YouTube's own list, as a new message does, so
+   * later messages arrive below it, it scrolls up with them and is trimmed
+   * like them; an element added to `#items` by hand stays at the bottom,
+   * because YouTube places new messages by its own count. Switching between
+   * Top chat and Live chat (Auto-Live chat does it on load) replaces the
+   * whole list, so for a while each new list gets the message too. Clicking
+   * it opens Settings (the delegated click listener in ytcc_start). Without
+   * a list that takes actions there is no message.
+   * @returns {void}
    */
-  function ytcc_postLoadedMessage() {
-    if (document.getElementById(YTCC_LOADED_MESSAGE_ID)) return true;
-    const items = document.querySelector("yt-live-chat-item-list-renderer #items");
-    if (!items) return false;
-    const message = ytcc_createLoadedMessage();
-    ytcc_appendLoadedMessage(items, message);
-    const watcher = new MutationObserver(() => {
-      if (message.isConnected) return;
-      const current = document.querySelector("yt-live-chat-item-list-renderer #items");
-      if (current) ytcc_appendLoadedMessage(current, message);
-    });
+  function ytcc_showLoadedMessage() {
+    let postedTo = null;
+    const post = () => {
+      const list = document.querySelector("yt-live-chat-item-list-renderer");
+      if (!list || list === postedTo) return;
+      const controller = ytcc_getChatListController(list);
+      if (!controller) return;
+      postedTo = list;
+      try {
+        controller.handleLiveChatActions_([ytcc_createLoadedMessageAction()]);
+      } catch (e) {
+        console.warn("YTCC: could not add the loaded message to the chat.", e);
+      }
+    };
+    post();
+    const watcher = new MutationObserver(post);
     watcher.observe(document.body, { childList: true, subtree: true });
-    setTimeout(() => watcher.disconnect(), YTCC_WAIT_MS);
-    return true;
+    setTimeout(() => {
+      watcher.disconnect();
+      if (!postedTo) console.debug("YTCC: no chat list took the loaded message.");
+    }, YTCC_WAIT_MS);
   }
 
   // ====================================================================
@@ -5047,6 +5041,9 @@
     styleNode.id = "ytcc-stylesheet";
     styleNode.innerHTML = YTCC_STYLESHEET;
     document.head.appendChild(styleNode);
+    // The Chad Chat icon as an image, for the "loaded" message's CSS mask.
+    document.documentElement.style.setProperty("--ytcc-icon",
+        `url("data:image/svg+xml,${encodeURIComponent(YTCC_ICON_SVG)}")`);
 
     // Add the "Chad Chat" settings button next to the header's own icon buttons
     ytcc_ensureSettingsButtonInstalled();
@@ -5096,7 +5093,7 @@
     }
 
     // Last: say in the chat that Chad Chat is loaded.
-    ytcc_whenAvailable(ytcc_postLoadedMessage);
+    ytcc_showLoadedMessage();
   }
 
   ytcc_start();
