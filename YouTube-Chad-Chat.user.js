@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.4.2
+// @version         1.4.5
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -41,7 +41,7 @@
     }
   }
 
-  const YTCC_VERSION = "1.4.2";
+  const YTCC_VERSION = "1.4.5";
 
   // ====================================================================
   // 2. STYLESHEET
@@ -293,6 +293,27 @@
     align-items: stretch;
     gap: 4px;
     cursor: default;
+  }
+
+  .ytcc-class-styles {
+    display: flex;
+    gap: 6px;
+  }
+
+  .ytcc-class-style-btn {
+    flex: 1 1 0;
+    background: var(--ytcc-input-bg);
+    color: var(--ytcc-text);
+    border: 1px solid var(--ytcc-border);
+    border-radius: 4px;
+    padding: 6px 4px;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .ytcc-class-style-btn:hover {
+    border-color: #909090;
   }
 
   .ytcc-setting-text {
@@ -1195,6 +1216,27 @@
     return `name:${(authorName || "").trim().toLowerCase()}`;
   }
 
+  // ===== Author Classes ======================================
+  const YTCC_AUTHOR_CLASSES = [
+    { key: "chatter", label: "Chatter", title: "all chatters" },
+    { key: "member", label: "Member", title: "all members" },
+    { key: "verified", label: "Verified", title: "all verified" },
+    { key: "moderator", label: "Mod", title: "all mods" },
+    { key: "owner", label: "Owner", title: "the owner" }
+  ];
+
+  const YTCC_CLASS_KEY_PREFIX = "class:";
+
+  function ytcc_getAuthorClasses(node) {
+    const found = new Set(["chatter", node.getAttribute("author-type")]);
+    const nameEl = node.querySelector("#author-name");
+    if (nameEl) nameEl.classList.forEach((name) => found.add(name));
+    node.querySelectorAll("yt-live-chat-author-badge-renderer[type]").forEach((badge) => {
+      if (!badge.closest("#message")) found.add(badge.getAttribute("type"));
+    });
+    return YTCC_AUTHOR_CLASSES.map(({ key }) => key).filter((key) => found.has(key));
+  }
+
   // ===== Current User Identity =================================
   let ytcc_currentUserHandle = null;
 
@@ -1661,11 +1703,30 @@
     el.style.color = style[`${prefix}Color`] || "";
   }
 
+  const YTCC_EFFECT_FIELDS = ["authorEffect", "authorInk1", "authorInk2", "authorInk3"];
+
+  function ytcc_resolveStylize(node, styles) {
+    const keys = ytcc_getAuthorClasses(node).map((name) => YTCC_CLASS_KEY_PREFIX + name);
+    keys.push(node.dataset.ytccAuthorKey);
+    const style = {};
+    keys.forEach((key) => {
+      const layer = Object.prototype.hasOwnProperty.call(styles, key) ? styles[key] : null;
+      if (!layer || typeof layer !== "object") return;
+      // A layer without a known effect leaves the effect below it alone.
+      const effect = ytcc_readEffect(layer.authorEffect);
+      if (effect) YTCC_EFFECT_FIELDS.forEach((field) => delete style[field]);
+      Object.entries(layer).forEach(([field, value]) => {
+        if (effect || !YTCC_EFFECT_FIELDS.includes(field)) style[field] = value;
+      });
+    });
+    return style;
+  }
+
   function ytcc_applyStylizeToNode(node, styles = ytcc_loadStylize()) {
     const key = node.dataset.ytccAuthorKey;
     if (!key) return;
 
-    const style = styles[key] || {};
+    const style = ytcc_resolveStylize(node, styles);
     const authorEl = (node.querySelector("#author-name"));
     const messageEl = (node.querySelector("#message"));
 
@@ -1698,6 +1759,10 @@
   }
 
   function ytcc_updateAllNodesForKey(key) {
+    if (key.startsWith(YTCC_CLASS_KEY_PREFIX)) {
+      ytcc_reapplyAllStylize();
+      return;
+    }
     const nodes = ytcc_keyToNodes.get(key);
     if (!nodes) return;
     const styles = ytcc_loadStylize();
@@ -2521,11 +2586,15 @@
 
   let ytcc_activeDialog = null;
 
+  let ytcc_afterDialogClose = null;
+
   function ytcc_closeDialog() {
-    if (ytcc_activeDialog) {
-      ytcc_activeDialog.remove();
-      ytcc_activeDialog = null;
-    }
+    if (!ytcc_activeDialog) return;
+    ytcc_activeDialog.remove();
+    ytcc_activeDialog = null;
+    const after = ytcc_afterDialogClose;
+    ytcc_afterDialogClose = null;
+    if (after) after();
   }
 
   function ytcc_onEscCloseDialog(e) {
@@ -2558,6 +2627,7 @@
     });
 
     ytcc_activeDialog = overlay;
+    ytcc_afterDialogClose = null;
     return dialog;
   }
 
@@ -2995,7 +3065,7 @@
     emoji: ytcc_wireEmojiRow
   };
 
-  function ytcc_openStylizeDialog(authorName, key) {
+  function ytcc_openStylizeDialog(authorName, key, afterClose) {
     ytcc_closeDialog();
 
     const existing = ytcc_loadStylize()[key] || {};
@@ -3027,6 +3097,7 @@
         <tp-yt-paper-button class="ytcc-stylize-clear-btn">Clear all</tp-yt-paper-button>
       </div>
     `);
+    ytcc_afterDialogClose = afterClose || null;
 
     function saveFields(values) {
       ytcc_mutateStylize((styles) => {
@@ -3210,6 +3281,13 @@
                  value="${ytcc_escapeHtml(settings.mentionRegex || "")}"
                  placeholder="${ytcc_escapeHtml(mentionPlaceholder)}">
         </label>
+        <div class="ytcc-setting-row ytcc-setting-row-text" role="group" aria-labelledby="ytcc-class-styles-label"
+             title="Stylize every chatter of a class. Each class takes precedence over the ones before it, and an author's own styles over all of them">
+          <span id="ytcc-class-styles-label">Class styles</span>
+          <div class="ytcc-class-styles">${YTCC_AUTHOR_CLASSES.map(({ key, label, title }) => `
+            <button type="button" class="ytcc-class-style-btn" data-class="${key}" title="Stylize ${title}">${label}</button>`).join("")}
+          </div>
+        </div>
         <label class="ytcc-setting-row" title="How many author names with a Special effect can animate at once (hovering a chat always plays its effect)">
           <span>Max animations</span>
           <input type="range" class="ytcc-setting-range" data-setting="maxAnimations" min="${YTCC_MAX_ANIMATIONS.min}"
@@ -3262,6 +3340,13 @@
         ytcc_mutateSettings((settings) => {
           settings[input.dataset.setting] = input.value;
         }).catch((e) => console.warn("YTCC: failed to save settings.", e));
+      });
+    });
+
+    dialog.querySelectorAll(".ytcc-class-style-btn").forEach((button) => {
+      button.addEventListener("click", () => {
+        const { key, title } = YTCC_AUTHOR_CLASSES.find((authorClass) => authorClass.key === button.dataset.class);
+        ytcc_openStylizeDialog(title, YTCC_CLASS_KEY_PREFIX + key, ytcc_openSettingsDialog);
       });
     });
 

@@ -96,6 +96,15 @@ The effects are adapted from [CSS Text Effects](https://github.com/ckissi/colori
 
 Changes are saved and shown as you make them. The ✕ next to an option clears just that option, and **Clear all** puts everything back to YouTube's look.
 
+#### Class styles
+
+Stylize everyone of a kind at once. Under **Class styles** in the [settings](#settings), pick **Chatter** (everyone), **Member**, **Verified**, **Mod** or **Owner** to open the same Stylize options for that class.
+
+- Each class takes precedence over the ones before it, option by option. For example, if Chatter sets a font and Mod sets a color, moderators get both, and a moderator who is also a member gets Mod's color rather than Member's.
+- Someone's own styles take precedence over all the classes. An option they don't set comes from their classes, so you can't turn a class's option off for one person, only replace it.
+- A special effect always comes with its own ink colors, never with those chosen for another class's effect.
+- Closing a class's Stylize options takes you back to the settings.
+
 ### History
 
 See which channels' live chats someone has been in, and when you last saw them there. It's **off by default**; turn on **Track history** to start recording.
@@ -118,6 +127,7 @@ Click the **Chad Chat** button in the chat header. Changes are saved right away.
 | Track history | Off | Record where and when people chat |
 | Notify on mention | Off | Show a desktop notification when you're mentioned |
 | Match mention (regex) | Your handle | What counts as a mention of you |
+| Class styles | – | Stylize every chatter, member, verified account, moderator or owner at once. See [Class styles](#class-styles) |
 | Max animations | 20 | How many names with a [special effect](#special-effects) can animate at once, from 0 to 50 |
 
 ### Import and export
@@ -126,7 +136,7 @@ Use these to back up your setup or move it to another browser. Files are JSON.
 
 | File | Contains |
 |---|---|
-| `chad-chat-settings-….json` | Your settings and everyone's styles |
+| `chad-chat-settings-….json` | Your settings and everyone's styles, class styles included |
 | `chad-chat-history-….json` | Your recorded history |
 
 Importing **replaces** what you have rather than adding to it, so export first if you want to keep a copy. Settings files exported by older versions still work.

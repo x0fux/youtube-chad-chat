@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            YouTube Chad Chat
 // @namespace       https://github.com/x0fux/youtube-chad-chat
-// @version         1.4.2
+// @version         1.4.5
 // @author          0fux
 // @description     Enhance YouTube live chats like a Chad.
 // @encoding        utf-8
@@ -48,7 +48,7 @@
    * Bump this alongside @version whenever the version changes.
    * @type {string}
    */
-  const YTCC_VERSION = "1.4.2";
+  const YTCC_VERSION = "1.4.5";
 
   /** ----- Type definitions (documentation and editor checks only) ----- */
 
@@ -82,7 +82,8 @@
    */
 
   /**
-   * Stored under `ytcc_author_stylize`, keyed by author key.
+   * Stored under `ytcc_author_stylize`, keyed by author key, plus the styles
+   * of each class of chatter under `class:<key>` (see YTCC_AUTHOR_CLASSES).
    * @typedef {Object<string, YTCC_Stylize>} YTCC_StylizeMap
    */
 
@@ -226,6 +227,14 @@
    * @property {string} borderRadius
    * @property {string} padding
    * @property {string} fontWeight
+   */
+
+  /**
+   * A class of chatter that can be stylized as a whole.
+   * @typedef {Object} YTCC_AuthorClass
+   * @property {string} key What YouTube calls it, in `author-type`, the name's classes or a badge's `type`.
+   * @property {string} label Its button in the Settings dialog.
+   * @property {string} title Its Stylize dialog's title, after "Stylize".
    */
 
   // ====================================================================
@@ -484,6 +493,27 @@
     align-items: stretch;
     gap: 4px;
     cursor: default;
+  }
+
+  .ytcc-class-styles {
+    display: flex;
+    gap: 6px;
+  }
+
+  .ytcc-class-style-btn {
+    flex: 1 1 0;
+    background: var(--ytcc-input-bg);
+    color: var(--ytcc-text);
+    border: 1px solid var(--ytcc-border);
+    border-radius: 4px;
+    padding: 6px 4px;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .ytcc-class-style-btn:hover {
+    border-color: #909090;
   }
 
   .ytcc-setting-text {
@@ -1608,6 +1638,45 @@
     return `name:${(authorName || "").trim().toLowerCase()}`;
   }
 
+  // ===== Author Classes ======================================
+  /**
+   * The classes of chatter that can be stylized as a whole, from the lowest
+   * precedence to the highest. Everyone is a chatter. Their styles are kept
+   * with the authors' under `class:<key>`, which no author key starts with.
+   * @type {YTCC_AuthorClass[]}
+   */
+  const YTCC_AUTHOR_CLASSES = [
+    { key: "chatter", label: "Chatter", title: "all chatters" },
+    { key: "member", label: "Member", title: "all members" },
+    { key: "verified", label: "Verified", title: "all verified" },
+    { key: "moderator", label: "Mod", title: "all mods" },
+    { key: "owner", label: "Owner", title: "the owner" }
+  ];
+
+  /**
+   * Where a class's styles are stored in YTCC_StylizeMap.
+   * @type {string}
+   */
+  const YTCC_CLASS_KEY_PREFIX = "class:";
+
+  /**
+   * The classes an author belongs to, as YouTube marks them on the message:
+   * `author-type` (owner, moderator or member), the same names as classes of
+   * `#author-name`, and the badges next to the name (verified included).
+   * Badges or emoji inside the message text don't count.
+   * @param {HTMLElement} node A `yt-live-chat-text-message-renderer`.
+   * @returns {string[]} Keys of YTCC_AUTHOR_CLASSES, in its order; always starts with "chatter".
+   */
+  function ytcc_getAuthorClasses(node) {
+    const found = new Set(["chatter", node.getAttribute("author-type")]);
+    const nameEl = node.querySelector("#author-name");
+    if (nameEl) nameEl.classList.forEach((name) => found.add(name));
+    node.querySelectorAll("yt-live-chat-author-badge-renderer[type]").forEach((badge) => {
+      if (!badge.closest("#message")) found.add(badge.getAttribute("type"));
+    });
+    return YTCC_AUTHOR_CLASSES.map(({ key }) => key).filter((key) => found.has(key));
+  }
+
   // ===== Current User Identity =================================
   /**
    * Who "I" am, for the default mention match. Resolved from the
@@ -2411,8 +2480,43 @@
   }
 
   /**
-   * Applies the author's saved styles to one message: resets everything
-   * that can be stylized, then layers on whatever fields are set.
+   * The fields that make up an effect. They come only from a layer that sets
+   * a known effect, and replace all of the ones below it, so an effect's
+   * colors are never mixed with another's.
+   * @type {string[]}
+   */
+  const YTCC_EFFECT_FIELDS = ["authorEffect", "authorInk1", "authorInk2", "authorInk3"];
+
+  /**
+   * The styles that apply to one message: those of each class the author
+   * belongs to, then the author's own, each field taken from the last one
+   * that sets it.
+   * @param {HTMLElement} node A message renderer with `data-ytcc-author-key` set.
+   * @param {YTCC_StylizeMap} styles The stored styles.
+   * @returns {YTCC_Stylize}
+   */
+  function ytcc_resolveStylize(node, styles) {
+    const keys = ytcc_getAuthorClasses(node).map((name) => YTCC_CLASS_KEY_PREFIX + name);
+    keys.push(node.dataset.ytccAuthorKey);
+    /** @type {YTCC_Stylize} */
+    const style = {};
+    keys.forEach((key) => {
+      const layer = Object.prototype.hasOwnProperty.call(styles, key) ? styles[key] : null;
+      if (!layer || typeof layer !== "object") return;
+      // A layer without a known effect leaves the effect below it alone.
+      const effect = ytcc_readEffect(layer.authorEffect);
+      if (effect) YTCC_EFFECT_FIELDS.forEach((field) => delete style[field]);
+      Object.entries(layer).forEach(([field, value]) => {
+        if (effect || !YTCC_EFFECT_FIELDS.includes(field)) style[field] = value;
+      });
+    });
+    return style;
+  }
+
+  /**
+   * Applies the saved styles to one message, its author's classes' and then
+   * the author's own (see ytcc_resolveStylize): resets everything that can
+   * be stylized, then layers on whatever fields are set.
    * @param {HTMLElement} node A message renderer with `data-ytcc-author-key` set.
    * @param {YTCC_StylizeMap} [styles] The stored author styles; loaded here when omitted. Bulk callers load them once and pass them in.
    * @returns {void}
@@ -2421,7 +2525,7 @@
     const key = node.dataset.ytccAuthorKey;
     if (!key) return;
 
-    const style = styles[key] || {};
+    const style = ytcc_resolveStylize(node, styles);
     const authorEl = /** @type {HTMLElement|null} */ (node.querySelector("#author-name"));
     const messageEl = /** @type {HTMLElement|null} */ (node.querySelector("#message"));
 
@@ -2454,11 +2558,16 @@
   }
 
   /**
-   * Re-applies author styles to every rendered message from one author.
-   * @param {string} key Author key.
+   * Re-applies author styles to every rendered message from one author, or
+   * to every message for a class's styles.
+   * @param {string} key Author key, or a class's key in YTCC_StylizeMap.
    * @returns {void}
    */
   function ytcc_updateAllNodesForKey(key) {
+    if (key.startsWith(YTCC_CLASS_KEY_PREFIX)) {
+      ytcc_reapplyAllStylize();
+      return;
+    }
     const nodes = ytcc_keyToNodes.get(key);
     if (!nodes) return;
     const styles = ytcc_loadStylize();
@@ -3631,14 +3740,23 @@
   let ytcc_activeDialog = null;
 
   /**
-   * Closes the open dialog, if any.
+   * What to do once the open dialog closes, if anything: a class's Stylize
+   * dialog goes back to Settings.
+   * @type {(() => void)|null}
+   */
+  let ytcc_afterDialogClose = null;
+
+  /**
+   * Closes the open dialog, if any, then runs its ytcc_afterDialogClose.
    * @returns {void}
    */
   function ytcc_closeDialog() {
-    if (ytcc_activeDialog) {
-      ytcc_activeDialog.remove();
-      ytcc_activeDialog = null;
-    }
+    if (!ytcc_activeDialog) return;
+    ytcc_activeDialog.remove();
+    ytcc_activeDialog = null;
+    const after = ytcc_afterDialogClose;
+    ytcc_afterDialogClose = null;
+    if (after) after();
   }
 
   /**
@@ -3687,6 +3805,7 @@
     });
 
     ytcc_activeDialog = overlay;
+    ytcc_afterDialogClose = null;
     return dialog;
   }
 
@@ -4221,13 +4340,15 @@
   };
 
   /**
-   * Opens the Stylize dialog for an author. Every change is saved and applied
-   * to that author's rendered messages immediately; there is no Save button.
-   * @param {string} authorName Display name, shown in the title.
-   * @param {string} key Author key the styles are stored under.
+   * Opens the Stylize dialog for an author or a class of chatter. Every change
+   * is saved and applied to the rendered messages immediately; there is no
+   * Save button.
+   * @param {string} authorName Display name, or which class, shown in the title.
+   * @param {string} key Author key, or class key, the styles are stored under.
+   * @param {() => void} [afterClose] What to do once the dialog closes.
    * @returns {void}
    */
-  function ytcc_openStylizeDialog(authorName, key) {
+  function ytcc_openStylizeDialog(authorName, key, afterClose) {
     ytcc_closeDialog();
 
     const existing = ytcc_loadStylize()[key] || {};
@@ -4259,6 +4380,7 @@
         <tp-yt-paper-button class="ytcc-stylize-clear-btn">Clear all</tp-yt-paper-button>
       </div>
     `);
+    ytcc_afterDialogClose = afterClose || null;
 
     /**
      * Saves fields together and shows the change in the chat. An empty value
@@ -4484,6 +4606,13 @@
                  value="${ytcc_escapeHtml(settings.mentionRegex || "")}"
                  placeholder="${ytcc_escapeHtml(mentionPlaceholder)}">
         </label>
+        <div class="ytcc-setting-row ytcc-setting-row-text" role="group" aria-labelledby="ytcc-class-styles-label"
+             title="Stylize every chatter of a class. Each class takes precedence over the ones before it, and an author's own styles over all of them">
+          <span id="ytcc-class-styles-label">Class styles</span>
+          <div class="ytcc-class-styles">${YTCC_AUTHOR_CLASSES.map(({ key, label, title }) => `
+            <button type="button" class="ytcc-class-style-btn" data-class="${key}" title="Stylize ${title}">${label}</button>`).join("")}
+          </div>
+        </div>
         <label class="ytcc-setting-row" title="How many author names with a Special effect can animate at once (hovering a chat always plays its effect)">
           <span>Max animations</span>
           <input type="range" class="ytcc-setting-range" data-setting="maxAnimations" min="${YTCC_MAX_ANIMATIONS.min}"
@@ -4536,6 +4665,13 @@
         ytcc_mutateSettings((settings) => {
           settings[input.dataset.setting] = input.value;
         }).catch((e) => console.warn("YTCC: failed to save settings.", e));
+      });
+    });
+
+    dialog.querySelectorAll(".ytcc-class-style-btn").forEach((button) => {
+      button.addEventListener("click", () => {
+        const { key, title } = YTCC_AUTHOR_CLASSES.find((authorClass) => authorClass.key === button.dataset.class);
+        ytcc_openStylizeDialog(title, YTCC_CLASS_KEY_PREFIX + key, ytcc_openSettingsDialog);
       });
     });
 
